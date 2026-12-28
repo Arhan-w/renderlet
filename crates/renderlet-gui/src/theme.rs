@@ -32,8 +32,8 @@ pub fn apply_blender_theme(ctx: &egui::Context) {
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
     v.widgets.noninteractive.rounding = Rounding::same(3.0);
 
-    v.widgets.inactive.bg_fill = Color32::from_rgb(70, 70, 70);
-    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(64, 64, 64);
+    v.widgets.inactive.bg_fill = BG_WIDGET;
+    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(66, 66, 66);
     v.widgets.inactive.bg_stroke = Stroke::new(1.0, Color32::from_rgb(42, 42, 42));
     v.widgets.inactive.rounding = Rounding::same(3.0);
 

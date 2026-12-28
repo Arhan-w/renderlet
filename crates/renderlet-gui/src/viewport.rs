@@ -1,11 +1,13 @@
 //! Interactive 3D Viewport supporting:
-//! - Blender Z-up infinite ground grid + X (red) / Y (green) / Z (blue) axis gizmo
+//! - Blender Z-up infinite ground grid + X (red) / Y (green) / Z (blue) axis gizmo orb
+//! - Active-object 3D Transform Gizmo (Move arrows / Rotate rings / Scale handles)
 //! - Orbit (Middle Drag / Left Drag), Pan (Shift+Drag), Zoom (Scroll)
 //! - 4 Viewport Shading modes: Wireframe, Solid, Material Preview, Rendered (live progressive BVH path-tracer!)
-//! - Blender orange active-object silhouette / bounding wire
+//! - Orthographic-style quick views: Front (1), Right (3), Top (7), Hero Camera (0)
+//! - Blender orange active-object selection outline & subtle dark overlay badge
 
 use crate::theme::{ACCENT_ORANGE, AXIS_X, AXIS_Y, AXIS_Z, BG_VIEWPORT};
-use egui::{Color32, ColorImage, Painter, Pos2, Rect, Stroke, TextureHandle, TextureOptions};
+use egui::{Color32, ColorImage, Painter, Pos2, Rect, Rounding, Stroke, TextureHandle, TextureOptions};
 use renderlet_core::pathtracer::{render_samples, FrameBuffer};
 use renderlet_core::{Bvh, Scene, Vec3};
 
@@ -15,6 +17,27 @@ pub enum ShadingMode {
     Solid,
     Material,
     Rendered,
+}
+
+impl ShadingMode {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Wireframe => Self::Solid,
+            Self::Solid => Self::Material,
+            Self::Material => Self::Rendered,
+            Self::Rendered => Self::Wireframe,
+        }
+    }
+
+    pub fn from_env() -> Option<Self> {
+        match std::env::var("RENDERLET_INITIAL_SHADING").ok()?.to_lowercase().as_str() {
+            "wire" | "wireframe" => Some(Self::Wireframe),
+            "solid" => Some(Self::Solid),
+            "material" | "mat" => Some(Self::Material),
+            "rendered" | "render" => Some(Self::Rendered),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -28,6 +51,55 @@ pub enum ActiveTool {
     Measure,
 }
 
+impl ActiveTool {
+    pub fn from_env() -> Option<Self> {
+        match std::env::var("RENDERLET_INITIAL_TOOL").ok()?.to_lowercase().as_str() {
+            "select" => Some(Self::Select),
+            "cursor" => Some(Self::Cursor),
+            "move" => Some(Self::Move),
+            "rotate" => Some(Self::Rotate),
+            "scale" => Some(Self::Scale),
+            "transform" => Some(Self::Transform),
+            "measure" => Some(Self::Measure),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum TransformOrientation {
+    Global,
+    Local,
+    View,
+}
+
+impl TransformOrientation {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Global => "Global",
+            Self::Local => "Local",
+            Self::View => "View",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum PivotPoint {
+    Median,
+    Cursor,
+    Origin,
+}
+
+impl PivotPoint {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Median => "Median Point",
+            Self::Cursor => "3D Cursor",
+            Self::Origin => "Individual Origins",
+        }
+    }
+}
+
 pub struct Viewport {
     pub yaw: f32,
     pub pitch: f32,
@@ -35,6 +107,9 @@ pub struct Viewport {
     pub target: Vec3,
     pub shading: ShadingMode,
     pub tool: ActiveTool,
+    pub orientation: TransformOrientation,
+    pub pivot: PivotPoint,
+    pub view_label: String,
     pub show_overlays: bool,
     pub show_grid: bool,
     // Progressive path-tracer cache
@@ -49,12 +124,15 @@ pub struct Viewport {
 impl Default for Viewport {
     fn default() -> Self {
         Self {
-            yaw: -0.82,
-            pitch: 0.34,
+            yaw: -0.78,
+            pitch: 0.30,
             distance: 7.4,
-            target: Vec3::new(0.0, 0.0, 0.85),
-            shading: ShadingMode::Rendered,
-            tool: ActiveTool::Select,
+            target: Vec3::new(0.05, 0.15, 0.82),
+            shading: ShadingMode::from_env().unwrap_or(ShadingMode::Rendered),
+            tool: ActiveTool::from_env().unwrap_or(ActiveTool::Select),
+            orientation: TransformOrientation::Global,
+            pivot: PivotPoint::Median,
+            view_label: "User Perspective".into(),
             show_overlays: true,
             show_grid: true,
             pt_bvh: None,
@@ -69,6 +147,38 @@ impl Default for Viewport {
 
 impl Viewport {
     pub fn mark_dirty(&mut self) {
+        self.pt_dirty = true;
+    }
+
+    pub fn sync_from_scene_camera(&mut self, scene: &Scene) {
+        let delta = scene.camera.location - scene.camera.target;
+        self.target = scene.camera.target;
+        self.distance = delta.length().clamp(1.6, 36.0);
+        let horiz = (delta.x * delta.x + delta.y * delta.y).sqrt();
+        self.pitch = delta.z.atan2(horiz).clamp(-1.35, 1.48);
+        self.yaw = delta.x.atan2(-delta.y);
+        self.view_label = "Camera Perspective".into();
+        self.pt_dirty = true;
+    }
+
+    pub fn set_view_front(&mut self) {
+        self.yaw = 0.0;
+        self.pitch = 0.02;
+        self.view_label = "Front View".into();
+        self.pt_dirty = true;
+    }
+
+    pub fn set_view_right(&mut self) {
+        self.yaw = std::f32::consts::FRAC_PI_2;
+        self.pitch = 0.02;
+        self.view_label = "Right View".into();
+        self.pt_dirty = true;
+    }
+
+    pub fn set_view_top(&mut self) {
+        self.yaw = 0.0;
+        self.pitch = 1.48;
+        self.view_label = "Top View".into();
         self.pt_dirty = true;
     }
 
@@ -108,6 +218,7 @@ impl Viewport {
             } else {
                 self.yaw += delta.x * 0.008;
                 self.pitch = (self.pitch + delta.y * 0.008).clamp(-1.35, 1.48);
+                self.view_label = "User Perspective".into();
             }
             self.pt_dirty = true;
         }
@@ -120,8 +231,6 @@ impl Viewport {
         }
 
         let painter = ui.painter_at(rect);
-
-        // Background
         painter.rect_filled(rect, 0.0, BG_VIEWPORT);
 
         if self.shading == ShadingMode::Rendered {
@@ -130,10 +239,17 @@ impl Viewport {
             self.draw_raster(&painter, rect, scene, selected_id);
         }
 
-        // Overlays: Grid + Axes + Blender Navigation Gizmo Orb
+        // Overlays: Grid + Active Object Transform Gizmo + Navigation Gizmo Orb + Stats Badge
         if self.show_overlays {
             if self.show_grid && self.shading != ShadingMode::Rendered {
                 self.draw_grid(&painter, rect);
+            }
+            if matches!(self.tool, ActiveTool::Move | ActiveTool::Rotate | ActiveTool::Scale | ActiveTool::Transform) {
+                if let Some(id) = selected_id {
+                    if let Some(obj) = scene.objects.iter().find(|o| o.id == id && o.visible) {
+                        self.draw_object_gizmo(&painter, rect, obj.location);
+                    }
+                }
             }
             self.draw_gizmo_orb(&painter, rect);
             self.draw_stats_overlay(&painter, rect, scene);
@@ -142,7 +258,7 @@ impl Viewport {
 
     fn draw_rendered(&mut self, painter: &Painter, rect: Rect, ctx: &egui::Context, scene: &mut Scene) {
         let aspect = (rect.width() / rect.height().max(1.0)).clamp(0.5, 3.0);
-        let tw = 460u32;
+        let tw = 480u32;
         let th = ((tw as f32 / aspect) as u32).clamp(160, 460);
 
         if self.pt_dirty || self.pt_fb.is_none() || self.pt_width != tw || self.pt_height != th {
@@ -191,30 +307,46 @@ impl Viewport {
         if z <= 0.1 { return None; }
         let x = rel.dot(right);
         let y = rel.dot(up);
-        let fov = 38.0_f32.to_radians();
+        let fov = 36.0_f32.to_radians();
         let f = (rect.height() * 0.5) / (fov * 0.5).tan();
         Some((Pos2::new(rect.center().x + x / z * f, rect.center().y - y / z * f), z))
     }
 
     fn draw_grid(&self, painter: &Painter, rect: Rect) {
-        let line_col = Color32::from_rgba_unmultiplied(110, 110, 110, 90);
-        for i in -6..=6 {
+        let line_col = Color32::from_rgba_unmultiplied(118, 118, 122, 95);
+        for i in -8..=8 {
             let v = i as f32;
             let cx = if i == 0 { AXIS_Y } else { line_col };
             let cy = if i == 0 { AXIS_X } else { line_col };
-            if let (Some((a, _)), Some((b, _))) = (self.project(Vec3::new(v, -6.0, 0.0), rect), self.project(Vec3::new(v, 6.0, 0.0), rect)) {
+            if let (Some((a, _)), Some((b, _))) = (self.project(Vec3::new(v, -8.0, 0.0), rect), self.project(Vec3::new(v, 8.0, 0.0), rect)) {
                 painter.line_segment([a, b], Stroke::new(if i == 0 { 1.6 } else { 0.8 }, cx));
             }
-            if let (Some((a, _)), Some((b, _))) = (self.project(Vec3::new(-6.0, v, 0.0), rect), self.project(Vec3::new(6.0, v, 0.0), rect)) {
+            if let (Some((a, _)), Some((b, _))) = (self.project(Vec3::new(-8.0, v, 0.0), rect), self.project(Vec3::new(8.0, v, 0.0), rect)) {
                 painter.line_segment([a, b], Stroke::new(if i == 0 { 1.6 } else { 0.8 }, cy));
             }
         }
     }
 
+    fn draw_object_gizmo(&self, painter: &Painter, rect: Rect, origin: Vec3) {
+        let Some((o, _)) = self.project(origin, rect) else { return; };
+        let len = (self.distance * 0.18).clamp(0.7, 2.2);
+        for (dir, col) in [(Vec3::X, AXIS_X), (Vec3::Y, AXIS_Y), (Vec3::Z, AXIS_Z)] {
+            if let Some((end, _)) = self.project(origin + dir * len, rect) {
+                painter.line_segment([o, end], Stroke::new(2.4, col));
+                if self.tool == ActiveTool::Scale {
+                    painter.rect_filled(Rect::from_center_size(end, egui::vec2(7.0, 7.0)), 1.0, col);
+                } else {
+                    painter.circle_filled(end, 4.5, col);
+                }
+            }
+        }
+        painter.circle_filled(o, 5.0, Color32::WHITE);
+        painter.circle_stroke(o, 5.0, Stroke::new(1.5, ACCENT_ORANGE));
+    }
+
     fn draw_raster(&self, painter: &Painter, rect: Rect, scene: &Scene, selected_id: Option<u32>) {
-        // Subtle Blender gradient sky in Solid / Material Preview
-        let bg_top = Color32::from_rgb(52, 54, 58);
-        let bg_bot = Color32::from_rgb(76, 78, 82);
+        let bg_top = Color32::from_rgb(50, 52, 56);
+        let bg_bot = Color32::from_rgb(70, 72, 76);
         painter.rect_filled(rect, 0.0, bg_top);
         painter.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), rect.center().y), rect.max), 0.0, bg_bot);
 
@@ -258,7 +390,7 @@ impl Viewport {
                 let wc = if is_sel { ACCENT_ORANGE } else { Color32::from_rgb(20, 20, 20) };
                 painter.add(egui::Shape::closed_line(pts.to_vec(), Stroke::new(if is_sel { 1.1 } else { 0.65 }, wc)));
             } else {
-                let outline = if is_sel { Stroke::new(0.6, Color32::from_rgba_unmultiplied(232, 125, 13, 140)) } else { Stroke::NONE };
+                let outline = if is_sel { Stroke::new(0.65, Color32::from_rgba_unmultiplied(232, 125, 13, 155)) } else { Stroke::NONE };
                 painter.add(egui::Shape::convex_polygon(pts.to_vec(), col, outline));
             }
         }
@@ -266,7 +398,8 @@ impl Viewport {
 
     fn draw_gizmo_orb(&self, painter: &Painter, rect: Rect) {
         let ctr = Pos2::new(rect.right() - 52.0, rect.top() + 56.0);
-        painter.circle_filled(ctr, 34.0, Color32::from_rgba_unmultiplied(28, 28, 28, 165));
+        painter.circle_filled(ctr, 35.0, Color32::from_rgba_unmultiplied(24, 24, 26, 175));
+        painter.circle_stroke(ctr, 35.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(90, 90, 96, 120)));
         let fwd = (self.target - self.eye_pos()).normalize();
         let right = fwd.cross(Vec3::Z).normalize();
         let up = right.cross(fwd).normalize();
@@ -276,24 +409,27 @@ impl Viewport {
             let end = Pos2::new(ctr.x + sx, ctr.y + sy);
             painter.line_segment([ctr, end], Stroke::new(2.0, col));
             painter.circle_filled(end, 7.5, col);
-            painter.text(end, egui::Align2::CENTER_CENTER, lbl, egui::FontId::proportional(9.5), Color32::from_rgb(20, 20, 20));
+            painter.text(end, egui::Align2::CENTER_CENTER, lbl, egui::FontId::proportional(9.5), Color32::from_rgb(18, 18, 18));
         }
     }
 
     fn draw_stats_overlay(&self, painter: &Painter, rect: Rect, scene: &Scene) {
-        let pos = Pos2::new(rect.left() + 10.0, rect.top() + 10.0);
+        let pos = Pos2::new(rect.left() + 12.0, rect.top() + 10.0);
         let mode = match self.shading {
             ShadingMode::Wireframe => "Wireframe",
             ShadingMode::Solid => "Solid",
             ShadingMode::Material => "Material Preview",
-            ShadingMode::Rendered => "Path Traced (Rendered)",
+            ShadingMode::Rendered => "Path Traced",
         };
         let extra = if self.shading == ShadingMode::Rendered {
-            format!(" | Samples {}/{}", self.sample_count(), scene.render.samples)
+            format!(" · Samples {}/{}", self.sample_count(), scene.render.samples)
         } else {
             String::new()
         };
-        let text = format!("User Perspective\n{} | Tris {}{}", mode, scene.total_triangles(), extra);
-        painter.text(pos, egui::Align2::LEFT_TOP, text, egui::FontId::proportional(11.0), Color32::from_rgb(225, 225, 225));
+        let line1 = self.view_label.as_str();
+        let line2 = format!("{} · Tris {}{}", mode, scene.total_triangles(), extra);
+        let badge = Rect::from_min_size(Pos2::new(pos.x - 6.0, pos.y - 4.0), egui::vec2(265.0, 34.0));
+        painter.rect_filled(badge, Rounding::same(4.0), Color32::from_rgba_unmultiplied(18, 18, 20, 155));
+        painter.text(pos, egui::Align2::LEFT_TOP, format!("{line1}\n{line2}"), egui::FontId::proportional(11.0), Color32::from_rgb(232, 232, 232));
     }
 }
