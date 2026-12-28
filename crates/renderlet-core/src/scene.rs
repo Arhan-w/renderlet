@@ -5,6 +5,31 @@ use crate::mesh::{PrimitiveKind, TriMesh};
 use crate::modifiers::Modifier;
 use serde::{Deserialize, Serialize};
 
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProceduralTex {
+    #[default]
+    None,
+    Checker,
+    Marble,
+    Wood,
+    Brushed,
+}
+
+impl ProceduralTex {
+    pub const ALL: &'static [ProceduralTex] = &[
+        Self::None, Self::Checker, Self::Marble, Self::Wood, Self::Brushed,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::None => "Solid",
+            Self::Checker => "Checker",
+            Self::Marble => "Marble Veins",
+            Self::Wood => "Wood Grain",
+            Self::Brushed => "Brushed Metal",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Material {
     pub name: String,
@@ -19,6 +44,8 @@ pub struct Material {
     pub checker: bool, // crisp procedural studio checkerboard floor
     pub checker_color: [f32; 3],
     pub checker_scale: f32,
+    #[serde(default)]
+    pub procedural: ProceduralTex,
 }
 
 impl Default for Material {
@@ -36,6 +63,7 @@ impl Default for Material {
             checker: false,
             checker_color: [0.18, 0.19, 0.21],
             checker_scale: 1.0,
+            procedural: ProceduralTex::None,
         }
     }
 }
@@ -90,6 +118,14 @@ pub struct WorldSettings {
     pub strength: f32,
     pub sun_elevation_deg: f32,
     pub sun_azimuth_deg: f32,
+    #[serde(default)]
+    pub fog_density: f32,
+    #[serde(default = "default_fog_color")]
+    pub fog_color: [f32; 3],
+}
+
+fn default_fog_color() -> [f32; 3] {
+    [0.08, 0.14, 0.24]
 }
 
 impl Default for WorldSettings {
@@ -100,6 +136,8 @@ impl Default for WorldSettings {
             strength: 1.0,
             sun_elevation_deg: 28.0,
             sun_azimuth_deg: 135.0,
+            fog_density: 0.0,
+            fog_color: default_fog_color(),
         }
     }
 }
@@ -232,6 +270,10 @@ pub struct RenderSettings {
     pub max_bounces: u32,
     pub exposure: f32,
     pub denoise: bool,
+    #[serde(default)]
+    pub bloom: f32,
+    #[serde(default)]
+    pub vignette: f32,
 }
 
 impl Default for RenderSettings {
@@ -243,6 +285,8 @@ impl Default for RenderSettings {
             max_bounces: 5,
             exposure: 1.0,
             denoise: true,
+            bloom: 0.18,
+            vignette: 0.18,
         }
     }
 }

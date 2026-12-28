@@ -13,6 +13,8 @@ pub enum Modifier {
     Displace { strength: f32, scale: f32 },
     Twist { angle_deg: f32 },
     Solidify { thickness: f32 },
+    Taper { amount: f32 },
+    Wave { amp: f32, freq: f32 },
     SmoothNormals { smooth: bool },
 }
 
@@ -25,6 +27,8 @@ impl Modifier {
             Self::Displace { .. } => "Displace",
             Self::Twist { .. } => "Simple Deform (Twist)",
             Self::Solidify { .. } => "Solidify",
+            Self::Taper { .. } => "Simple Deform (Taper)",
+            Self::Wave { .. } => "Wave Ripple",
             Self::SmoothNormals { .. } => "Shade Smooth / Flat",
         }
     }
@@ -100,6 +104,25 @@ impl Modifier {
                     tri.swap(1, 2);
                 }
                 mesh.merge(&inner);
+            }
+            Self::Taper { amount } => {
+                let b = mesh.bounds();
+                let hz = b.size().z.max(1e-4);
+                let z0 = b.min.z;
+                for p in &mut mesh.positions {
+                    let t = ((p.z - z0) / hz).clamp(0.0, 1.0);
+                    let s = (1.0 - amount * t).max(0.08);
+                    p.x *= s;
+                    p.y *= s;
+                }
+                mesh.recompute_normals(true);
+            }
+            Self::Wave { amp, freq } => {
+                for p in &mut mesh.positions {
+                    let r = (p.x * p.x + p.y * p.y).sqrt();
+                    p.z += (r * freq).sin() * amp;
+                }
+                mesh.recompute_normals(true);
             }
             Self::SmoothNormals { smooth } => {
                 mesh.recompute_normals(smooth);

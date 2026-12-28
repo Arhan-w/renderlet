@@ -17,12 +17,12 @@ fn main() {
         return;
     }
     let res = match args[0].as_str() {
-        "version" | "--version" | "-V" => { println!("renderlet 1.0.0"); Ok(()) }
+        "version" | "--version" | "-V" => { println!("renderlet 2.0.0"); Ok(()) }
         "render" => cmd_render(&args[1..]),
         "eval" => cmd_eval(&args[1..]),
         "export" => cmd_export(&args[1..]),
         "inspect" => cmd_inspect(&args[1..]),
-        "presets" => { println!("studio\narchway\ncube"); Ok(()) }
+        "presets" => { println!("studio\ncornell\ncyber\narchway\ngallery\ncube"); Ok(()) }
         "mcp" => cmd_mcp(),
         other => Err(format!("unknown command '{other}' (run `renderlet --help`)")),
     };
@@ -34,12 +34,12 @@ fn main() {
 
 fn print_help() {
     println!(
-        "renderlet 1.0.0 — Pure-Rust 3D modeling & Monte Carlo PBR path tracer
+        "renderlet 2.0.0 — Pure-Rust 3D modeling & Monte Carlo PBR path tracer
 
 USAGE:
-  renderlet render [--preset studio|archway|cube | --scene file.rlet] [--size WxH] [--samples N] [--out out.png] [--hdr out.hdr]
+  renderlet render [--preset studio|cornell|cyber|archway|gallery|cube | --scene file.rlet] [--size WxH] [--samples N] [--bloom F] [--exposure F] [--fog F] [--out out.png] [--hdr out.hdr]
   renderlet eval   <script.rletp> [--out scene.glb|scene.obj|scene.stl] [--render out.png] [--size WxH] [--samples N]
-  renderlet export [--preset studio|archway|cube | --scene file.rlet] --out file.(glb|obj|stl|rlet)
+  renderlet export [--preset studio|cornell|cyber|archway|gallery|cube | --scene file.rlet] --out file.(glb|obj|stl|rlet)
   renderlet inspect <file.rlet|preset>
   renderlet presets
   renderlet mcp    (JSON-RPC 2.0 MCP server on stdio)"
@@ -56,7 +56,10 @@ fn load_preset_or_scene(args: &[String]) -> Result<Scene, String> {
     }
     match flag_val(args, "--preset").as_deref().unwrap_or("studio") {
         "studio" => Ok(preset::studio_still_life()),
+        "cornell" => Ok(preset::cornell_prism()),
+        "cyber" | "neon" => Ok(preset::cyber_neon()),
         "archway" => Ok(preset::golden_archway()),
+        "gallery" => Ok(preset::sculpture_gallery()),
         "cube" => Ok(preset::default_cube_scene()),
         other => Err(format!("unknown preset '{other}'")),
     }
@@ -74,9 +77,12 @@ fn parse_size(s: Option<String>, def_w: u32, def_h: u32) -> (u32, u32) {
 }
 
 fn cmd_render(args: &[String]) -> Result<(), String> {
-    let scene = load_preset_or_scene(args)?;
+    let mut scene = load_preset_or_scene(args)?;
     let (w, h) = parse_size(flag_val(args, "--size"), scene.render.width, scene.render.height);
     let samples = flag_val(args, "--samples").and_then(|s| s.parse().ok()).unwrap_or(scene.render.samples);
+    if let Some(b) = flag_val(args, "--bloom").and_then(|s| s.parse().ok()) { scene.render.bloom = b; }
+    if let Some(e) = flag_val(args, "--exposure").and_then(|s| s.parse().ok()) { scene.render.exposure = e; }
+    if let Some(f) = flag_val(args, "--fog").and_then(|s| s.parse().ok()) { scene.world.fog_density = f; }
     let out_png = flag_val(args, "--out").unwrap_or_else(|| "render.png".into());
     let t0 = Instant::now();
     let (fb, rgba) = render_scene_rgba(&scene, w, h, samples);
@@ -131,7 +137,10 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
     let target = args.first().map(|s| s.as_str()).unwrap_or("studio");
     let scene = match target {
         "studio" => preset::studio_still_life(),
+        "cornell" => preset::cornell_prism(),
+        "cyber" | "neon" => preset::cyber_neon(),
         "archway" => preset::golden_archway(),
+        "gallery" => preset::sculpture_gallery(),
         "cube" => preset::default_cube_scene(),
         p => io::load_scene_json(Path::new(p))?,
     };
@@ -165,7 +174,7 @@ fn cmd_mcp() -> Result<(), String> {
         let result = match method {
             "initialize" => serde_json::json!({
                 "protocolVersion": "2024-11-05",
-                "serverInfo": { "name": "renderlet", "version": "1.0.0" },
+                "serverInfo": { "name": "renderlet", "version": "2.0.0" },
                 "capabilities": { "tools": {} }
             }),
             "tools/list" => serde_json::json!({

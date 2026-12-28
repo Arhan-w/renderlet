@@ -1,5 +1,6 @@
-//! renderlet Studio — Pure-Rust 3D Modeling, Animation & Monte Carlo Path-Tracing Suite
-//! featuring an authentic Blender 4.x dark workspace UI. Runs natively on Windows, Linux & macOS.
+//! renderlet Studio v2.0.0 — Pure-Rust 3D Modeling, Animation & Monte Carlo Path-Tracing Suite
+//! featuring an authentic Blender 4.x dark workspace UI, live shader sphere previews, N-panel,
+//! Undo/Redo, bloom/vignette/volumetric fog, visual keyframe timeline & 6 showcase presets.
 
 mod icons;
 mod theme;
@@ -7,8 +8,11 @@ mod viewport;
 
 use eframe::egui;
 use renderlet_core::io;
-use renderlet_core::pathtracer::render_scene_rgba;
-use renderlet_core::{preset, Keyframe, Light, LightKind, Modifier, PrimitiveKind, Scene, Vec3, WorldPreset};
+use renderlet_core::pathtracer::{render_material_preview, render_scene_rgba};
+use renderlet_core::{
+    preset, Keyframe, Light, LightKind, Modifier, PrimitiveKind, ProceduralTex, Scene, Vec3,
+    WorldPreset,
+};
 use std::path::Path;
 use theme::{ACCENT_BLUE, ACCENT_ORANGE, BG_DEEP, BG_PANEL, BG_SUB, BORDER, TEXT_DIM};
 use viewport::{ActiveTool, PivotPoint, ShadingMode, TransformOrientation, Viewport};
@@ -34,27 +38,40 @@ impl PropTab {
     }
 }
 
+fn load_preset(name: &str) -> Scene {
+    match name {
+        "cornell" => preset::cornell_prism(),
+        "cyber" | "neon" => preset::cyber_neon(),
+        "archway" => preset::golden_archway(),
+        "gallery" => preset::sculpture_gallery(),
+        "cube" => preset::default_cube_scene(),
+        _ => preset::studio_still_life(),
+    }
+}
+
 struct RenderletApp {
     scene: Scene,
+    preset_key: String,
     viewport: Viewport,
     workspace: WorkspaceTab,
     prop_tab: PropTab,
     selected_id: Option<u32>,
     outliner_filter: String,
+    show_n_panel: bool,
     playing: bool,
     status: String,
     export_path: String,
     render_out: String,
+    undo_stack: Vec<Scene>,
+    redo_stack: Vec<Scene>,
+    mat_preview_tex: Option<egui::TextureHandle>,
+    mat_preview_hash: u64,
 }
 
 impl Default for RenderletApp {
     fn default() -> Self {
-        let preset_env = std::env::var("RENDERLET_INITIAL_PRESET").unwrap_or_default().to_lowercase();
-        let scene = match preset_env.as_str() {
-            "archway" => preset::golden_archway(),
-            "cube" => preset::default_cube_scene(),
-            _ => preset::studio_still_life(),
-        };
+        let preset_env = std::env::var("RENDERLET_INITIAL_PRESET").unwrap_or_else(|_| "studio".into()).to_lowercase();
+        let scene = load_preset(&preset_env);
         let mut viewport = Viewport::default();
         viewport.sync_from_scene_camera(&scene);
         if let Some(sh) = ShadingMode::from_env() {
@@ -70,23 +87,72 @@ impl Default for RenderletApp {
             PropTab::World => WorkspaceTab::Shading,
             _ => WorkspaceTab::Layout,
         };
-        let selected_id = scene.objects.get(1).map(|o| o.id);
+        let show_n_panel = matches!(std::env::var("RENDERLET_INITIAL_NPANEL").as_deref(), Ok("1") | Ok("true"));
+        let selected_id = match preset_env.as_str() {
+            "cornell" => scene.objects.iter().find(|o| o.name.contains("Diamond")).or_else(|| scene.objects.get(1)).map(|o| o.id),
+            "cyber" | "neon" => scene.objects.iter().find(|o| o.name.contains("CyanHalo")).or_else(|| scene.objects.get(1)).map(|o| o.id),
+            "gallery" => scene.objects.iter().find(|o| o.name.contains("JadeVase")).or_else(|| scene.objects.get(1)).map(|o| o.id),
+            _ => scene.objects.get(1).map(|o| o.id),
+        };
         Self {
             scene,
+            preset_key: preset_env,
             viewport,
             workspace,
             prop_tab,
             selected_id,
             outliner_filter: String::new(),
+            show_n_panel,
             playing: false,
-            status: "Ready · Drag Orbit · Shift+Drag Pan · Scroll Zoom · G/R/S Tools · Z Shading · I Keyframe · F12 Render".into(),
+            status: "v2.0 Ready · Drag Orbit · Shift+Drag Pan · Scroll Zoom · G/R/S · Z Shading · N Sidebar · Ctrl+Z Undo · F12 Render".into(),
             export_path: "scene_export.glb".into(),
             render_out: "renderlet_render.png".into(),
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            mat_preview_tex: None,
+            mat_preview_hash: 0,
         }
     }
 }
 
 impl RenderletApp {
+    fn push_undo(&mut self) {
+        self.undo_stack.push(self.scene.clone());
+        if self.undo_stack.len() > 24 {
+            self.undo_stack.remove(0);
+        }
+        self.redo_stack.clear();
+    }
+
+    fn undo(&mut self) {
+        if let Some(prev) = self.undo_stack.pop() {
+            self.redo_stack.push(self.scene.clone());
+            self.scene = prev;
+            self.status = "Undo".into();
+            self.mark_dirty();
+        }
+    }
+
+    fn redo(&mut self) {
+        if let Some(next) = self.redo_stack.pop() {
+            self.undo_stack.push(self.scene.clone());
+            self.scene = next;
+            self.status = "Redo".into();
+            self.mark_dirty();
+        }
+    }
+
+    fn switch_preset(&mut self, key: &str) {
+        self.push_undo();
+        self.preset_key = key.into();
+        self.scene = load_preset(key);
+        self.viewport.sync_from_scene_camera(&self.scene);
+        self.selected_id = self.scene.objects.get(1).map(|o| o.id);
+        self.status = format!("Loaded preset: {}", self.scene.name);
+        self.mat_preview_hash = 0;
+        self.mark_dirty();
+    }
+
     fn mark_dirty(&mut self) {
         self.viewport.mark_dirty();
     }
@@ -99,6 +165,7 @@ impl RenderletApp {
     fn duplicate_selected(&mut self) {
         let Some(id) = self.selected_id else { return; };
         let Some(mut cloned) = self.scene.objects.iter().find(|o| o.id == id).cloned() else { return; };
+        self.push_undo();
         let new_id = self.scene.next_id;
         self.scene.next_id += 1;
         cloned.id = new_id;
@@ -112,6 +179,7 @@ impl RenderletApp {
 
     fn delete_selected(&mut self) {
         let Some(id) = self.selected_id else { return; };
+        self.push_undo();
         let prev_len = self.scene.objects.len();
         self.scene.objects.retain(|o| o.id != id);
         if self.scene.objects.len() < prev_len {
@@ -138,16 +206,19 @@ impl RenderletApp {
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.wants_keyboard_input() { return; }
-        let (k_w, k_g, k_r, k_s, k_z, k_i, k_space, k_del, k_d_shift, k_1, k_3, k_7, k_0, k_f12) = ctx.input(|i| (
+        let (k_w, k_g, k_r, k_s, k_z, k_n, k_i, k_space, k_del, k_d_shift, k_undo, k_redo, k_1, k_3, k_7, k_0, k_f12) = ctx.input(|i| (
             i.key_pressed(egui::Key::W),
             i.key_pressed(egui::Key::G),
             i.key_pressed(egui::Key::R),
             i.key_pressed(egui::Key::S),
-            i.key_pressed(egui::Key::Z),
+            !i.modifiers.ctrl && i.key_pressed(egui::Key::Z),
+            i.key_pressed(egui::Key::N),
             i.key_pressed(egui::Key::I),
             i.key_pressed(egui::Key::Space),
             i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::X),
             i.modifiers.shift && i.key_pressed(egui::Key::D),
+            i.modifiers.ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::Z),
+            i.modifiers.ctrl && i.modifiers.shift && i.key_pressed(egui::Key::Z),
             i.key_pressed(egui::Key::Num1),
             i.key_pressed(egui::Key::Num3),
             i.key_pressed(egui::Key::Num7),
@@ -162,10 +233,13 @@ impl RenderletApp {
             self.viewport.shading = self.viewport.shading.next();
             self.status = format!("Viewport shading -> {:?}", self.viewport.shading);
         }
+        if k_n { self.show_n_panel = !self.show_n_panel; }
         if k_i { self.insert_keyframe(); }
         if k_space { self.playing = !self.playing; }
         if k_del { self.delete_selected(); }
         if k_d_shift { self.duplicate_selected(); }
+        if k_undo { self.undo(); }
+        if k_redo { self.redo(); }
         if k_1 { self.viewport.set_view_front(); }
         if k_3 { self.viewport.set_view_right(); }
         if k_7 { self.viewport.set_view_top(); }
@@ -203,26 +277,15 @@ impl RenderletApp {
                     ui.colored_label(ACCENT_ORANGE, egui::RichText::new("renderlet").strong());
                     ui.separator();
                     ui.menu_button("File", |ui| {
-                        if ui.button("New: Studio Still Life").clicked() {
-                            self.scene = preset::studio_still_life();
-                            self.viewport.sync_from_scene_camera(&self.scene);
-                            self.selected_id = self.scene.objects.get(1).map(|o| o.id);
-                            self.mark_dirty();
-                            ui.close_menu();
-                        }
-                        if ui.button("New: Golden Archway").clicked() {
-                            self.scene = preset::golden_archway();
-                            self.viewport.sync_from_scene_camera(&self.scene);
-                            self.selected_id = self.scene.objects.get(1).map(|o| o.id);
-                            self.mark_dirty();
-                            ui.close_menu();
-                        }
-                        if ui.button("New: Default Cube").clicked() {
-                            self.scene = preset::default_cube_scene();
-                            self.viewport.sync_from_scene_camera(&self.scene);
-                            self.selected_id = self.scene.objects.get(1).map(|o| o.id);
-                            self.mark_dirty();
-                            ui.close_menu();
+                        for (k, lbl) in [
+                            ("studio", "New: Studio Still Life"),
+                            ("cornell", "New: Cornell Prism GI"),
+                            ("cyber", "New: Neon Cyber Core"),
+                            ("archway", "New: Golden Archway"),
+                            ("gallery", "New: Sculpture Gallery"),
+                            ("cube", "New: Default Cube"),
+                        ] {
+                            if ui.button(lbl).clicked() { self.switch_preset(k); ui.close_menu(); }
                         }
                         ui.separator();
                         if ui.button("Save Scene (.rlet)").clicked() {
@@ -249,13 +312,19 @@ impl RenderletApp {
                         }
                     });
                     ui.menu_button("Edit", |ui| {
+                        if ui.button("Undo (Ctrl+Z)").clicked() { self.undo(); ui.close_menu(); }
+                        if ui.button("Redo (Ctrl+Shift+Z)").clicked() { self.redo(); ui.close_menu(); }
+                        ui.separator();
                         if ui.button("Duplicate Object (Shift+D)").clicked() { self.duplicate_selected(); ui.close_menu(); }
                         if ui.button("Delete Object (X)").clicked() { self.delete_selected(); ui.close_menu(); }
                         if ui.button("Insert Keyframe (I)").clicked() { self.insert_keyframe(); ui.close_menu(); }
+                        ui.separator();
+                        if ui.button("Toggle Transform Sidebar (N)").clicked() { self.show_n_panel = !self.show_n_panel; ui.close_menu(); }
                     });
                     ui.menu_button("Add", |ui| {
                         for &prim in PrimitiveKind::ALL {
                             if ui.button(prim.label()).clicked() {
+                                self.push_undo();
                                 let id = self.scene.add_primitive(prim.label(), prim, 0);
                                 self.selected_id = Some(id);
                                 self.mark_dirty();
@@ -264,6 +333,7 @@ impl RenderletApp {
                         }
                         ui.separator();
                         if ui.button("Point Light").clicked() {
+                            self.push_undo();
                             self.scene.lights.push(Light {
                                 name: format!("Point.{}", self.scene.lights.len() + 1),
                                 kind: LightKind::Point,
@@ -303,7 +373,7 @@ impl RenderletApp {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new("v1.0.0 · Pure Rust Path Tracer").color(TEXT_DIM).small());
+                        ui.label(egui::RichText::new("v2.0.0 · Pure Rust Path Tracer").color(TEXT_DIM).small());
                     });
                 });
             });
@@ -330,6 +400,7 @@ impl RenderletApp {
                     }
                     ui.add_space(10.0);
                     if ui.add_sized([30.0, 28.0], egui::Button::new("+").fill(egui::Color32::from_rgb(58, 58, 58))).on_hover_text("Add Cube").clicked() {
+                        self.push_undo();
                         let id = self.scene.add_primitive("Cube", PrimitiveKind::Cube, 0);
                         self.selected_id = Some(id);
                         self.mark_dirty();
@@ -338,14 +409,38 @@ impl RenderletApp {
             });
     }
 
+    fn ensure_mat_preview(&mut self, ctx: &egui::Context, mat: &renderlet_core::Material) {
+        let mut h: u64 = 1469598103934665603;
+        let mix = |h: &mut u64, v: u64| { *h = (*h ^ v).wrapping_mul(1099511628211); };
+        for c in mat.base_color { mix(&mut h, (c * 1000.0) as u64); }
+        for c in mat.emission { mix(&mut h, (c * 1000.0) as u64); }
+        for c in mat.checker_color { mix(&mut h, (c * 1000.0) as u64); }
+        mix(&mut h, (mat.metallic * 1000.0) as u64);
+        mix(&mut h, (mat.roughness * 1000.0) as u64);
+        mix(&mut h, (mat.clearcoat * 1000.0) as u64);
+        mix(&mut h, (mat.transmission * 1000.0) as u64);
+        mix(&mut h, (mat.emission_strength * 100.0) as u64);
+        mix(&mut h, mat.procedural as u64);
+        mix(&mut h, mat.checker as u64);
+        if self.mat_preview_hash != h || self.mat_preview_tex.is_none() {
+            let rgba = render_material_preview(mat, 72);
+            let img = egui::ColorImage::from_rgba_unmultiplied([72, 72], &rgba);
+            match &mut self.mat_preview_tex {
+                Some(t) => t.set(img, egui::TextureOptions::LINEAR),
+                None => self.mat_preview_tex = Some(ctx.load_texture("mat_preview_sph", img, egui::TextureOptions::LINEAR)),
+            }
+            self.mat_preview_hash = h;
+        }
+    }
+
     fn draw_right_panels(&mut self, ctx: &egui::Context) {
         egui::SidePanel::right("right_dock")
-            .exact_width(308.0)
+            .exact_width(312.0)
             .frame(egui::Frame::none().fill(BG_PANEL).stroke(egui::Stroke::new(1.0, BORDER)).inner_margin(egui::Margin::same(6.0)))
             .show(ctx, |ui| {
-                // OUTLINER (Top half)
+                // OUTLINER (Top section)
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Outliner · Scene Collection").strong().color(TEXT_DIM));
+                    ui.label(egui::RichText::new(format!("Outliner · {}", self.scene.name)).strong().color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if icons::mini_icon_button(ui, 1, "Delete Selected (X)") { self.delete_selected(); }
                         if icons::mini_icon_button(ui, 0, "Duplicate Selected (Shift+D)") { self.duplicate_selected(); }
@@ -353,7 +448,7 @@ impl RenderletApp {
                 });
                 ui.add(egui::TextEdit::singleline(&mut self.outliner_filter).hint_text("Search objects...").desired_width(f32::INFINITY));
                 egui::Frame::none().fill(BG_SUB).rounding(3.0).inner_margin(4.0).show(ui, |ui| {
-                    egui::ScrollArea::vertical().id_source("outliner_scroll").max_height(145.0).show(ui, |ui| {
+                    egui::ScrollArea::vertical().id_source("outliner_scroll").max_height(132.0).show(ui, |ui| {
                         let mut changed = false;
                         let filter = self.outliner_filter.to_lowercase();
                         for obj in &mut self.scene.objects {
@@ -385,8 +480,8 @@ impl RenderletApp {
                     ui.vertical(|ui| {
                         ui.set_width(30.0);
                         for (t, idx, tip) in [
-                            (PropTab::Render, 0u8, "Render Properties"),
-                            (PropTab::World, 1, "World Properties"),
+                            (PropTab::Render, 0u8, "Render & Post-FX"),
+                            (PropTab::World, 1, "World & Volumetric Fog"),
                             (PropTab::Object, 2, "Object Transform"),
                             (PropTab::Modifiers, 3, "Modifier Stack"),
                             (PropTab::Material, 4, "Material (Principled BSDF)"),
@@ -402,23 +497,27 @@ impl RenderletApp {
                     ui.vertical(|ui| {
                         ui.set_width(ui.available_width());
                         egui::ScrollArea::vertical().id_source("props_scroll").show(ui, |ui| {
-                            self.draw_property_body(ui);
+                            self.draw_property_body(ctx, ui);
                         });
                     });
                 });
             });
     }
 
-    fn draw_property_body(&mut self, ui: &mut egui::Ui) {
+    fn draw_property_body(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         let mut dirty = false;
         match self.prop_tab {
             PropTab::Render => {
-                ui.strong("Render Engine · Path Tracer");
+                ui.strong("Render Engine · Path Tracer v2");
                 ui.horizontal(|ui| { ui.label("Width"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.width).range(160..=3840)).changed(); });
                 ui.horizontal(|ui| { ui.label("Height"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.height).range(120..=2160)).changed(); });
                 ui.horizontal(|ui| { ui.label("Samples"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.samples).range(1..=512)).changed(); });
                 ui.horizontal(|ui| { ui.label("Bounces"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.max_bounces).range(1..=12)).changed(); });
-                ui.add(egui::Slider::new(&mut self.scene.render.exposure, 0.2..=3.0).text("Exposure"));
+                ui.separator();
+                ui.strong("Color Management & Post-FX");
+                dirty |= ui.add(egui::Slider::new(&mut self.scene.render.exposure, 0.2..=2.5).text("Exposure")).changed();
+                dirty |= ui.add(egui::Slider::new(&mut self.scene.render.bloom, 0.0..=1.2).text("Bloom")).changed();
+                dirty |= ui.add(egui::Slider::new(&mut self.scene.render.vignette, 0.0..=0.8).text("Vignette")).changed();
                 dirty |= ui.checkbox(&mut self.scene.render.denoise, "Edge-Aware Denoiser").changed();
                 ui.text_edit_singleline(&mut self.render_out);
                 ui.horizontal(|ui| {
@@ -438,6 +537,10 @@ impl RenderletApp {
                 dirty |= ui.add(egui::Slider::new(&mut self.scene.world.sun_elevation_deg, -5.0..=85.0).text("Sun Elev")).changed();
                 dirty |= ui.add(egui::Slider::new(&mut self.scene.world.sun_azimuth_deg, 0.0..=360.0).text("Sun Azim")).changed();
                 dirty |= ui.color_edit_button_rgb(&mut self.scene.world.color).changed();
+                ui.separator();
+                ui.strong("Atmosphere · Volumetric Fog");
+                dirty |= ui.add(egui::Slider::new(&mut self.scene.world.fog_density, 0.0..=0.12).text("Fog Density")).changed();
+                ui.horizontal(|ui| { ui.label("Fog Color"); dirty |= ui.color_edit_button_rgb(&mut self.scene.world.fog_color).changed(); });
             }
             PropTab::Object => {
                 if let Some(obj) = self.selected_obj_mut() {
@@ -467,27 +570,40 @@ impl RenderletApp {
                 }
             }
             PropTab::Modifiers => {
-                if let Some(obj) = self.selected_obj_mut() {
-                    ui.strong(format!("Modifier Stack · {}", obj.name));
+                if let Some(id) = self.selected_id {
+                    let obj_name = self.scene.objects.iter().find(|o| o.id == id).map(|o| o.name.clone()).unwrap_or_default();
+                    ui.strong(format!("Modifier Stack · {obj_name}"));
+                    let mut add_mod: Option<Modifier> = None;
                     ui.menu_button("+ Add Modifier", |ui| {
-                        if ui.button("Subdivision Surface").clicked() { obj.modifiers.push(Modifier::Subdivide { levels: 1 }); dirty = true; ui.close_menu(); }
-                        if ui.button("Mirror (X)").clicked() { obj.modifiers.push(Modifier::Mirror { axis: 0 }); dirty = true; ui.close_menu(); }
-                        if ui.button("Array (3x)").clicked() { obj.modifiers.push(Modifier::Array { count: 3, offset: Vec3::new(1.2, 0.0, 0.0) }); dirty = true; ui.close_menu(); }
-                        if ui.button("Displace (Noise)").clicked() { obj.modifiers.push(Modifier::Displace { strength: 0.08, scale: 3.2 }); dirty = true; ui.close_menu(); }
-                        if ui.button("Twist (45°)").clicked() { obj.modifiers.push(Modifier::Twist { angle_deg: 45.0 }); dirty = true; ui.close_menu(); }
-                        if ui.button("Solidify").clicked() { obj.modifiers.push(Modifier::Solidify { thickness: 0.06 }); dirty = true; ui.close_menu(); }
+                        if ui.button("Subdivision Surface").clicked() { add_mod = Some(Modifier::Subdivide { levels: 1 }); ui.close_menu(); }
+                        if ui.button("Mirror (X)").clicked() { add_mod = Some(Modifier::Mirror { axis: 0 }); ui.close_menu(); }
+                        if ui.button("Array (3x)").clicked() { add_mod = Some(Modifier::Array { count: 3, offset: Vec3::new(1.2, 0.0, 0.0) }); ui.close_menu(); }
+                        if ui.button("Displace (Noise)").clicked() { add_mod = Some(Modifier::Displace { strength: 0.08, scale: 3.2 }); ui.close_menu(); }
+                        if ui.button("Twist (45°)").clicked() { add_mod = Some(Modifier::Twist { angle_deg: 45.0 }); ui.close_menu(); }
+                        if ui.button("Taper (40%)").clicked() { add_mod = Some(Modifier::Taper { amount: 0.4 }); ui.close_menu(); }
+                        if ui.button("Wave Ripple").clicked() { add_mod = Some(Modifier::Wave { amp: 0.08, freq: 6.0 }); ui.close_menu(); }
+                        if ui.button("Solidify").clicked() { add_mod = Some(Modifier::Solidify { thickness: 0.06 }); ui.close_menu(); }
                     });
-                    let mut remove_idx = None;
-                    for (i, m) in obj.modifiers.iter().enumerate() {
-                        ui.horizontal(|ui| {
-                            ui.label(m.name());
-                            if ui.small_button("✕").clicked() { remove_idx = Some(i); }
-                        });
+                    if let Some(m) = add_mod {
+                        self.push_undo();
+                        if let Some(obj) = self.scene.objects.iter_mut().find(|o| o.id == id) {
+                            obj.modifiers.push(m);
+                        }
+                        dirty = true;
                     }
-                    if obj.modifiers.is_empty() {
-                        ui.label(egui::RichText::new("No modifiers active.").color(TEXT_DIM).small());
+                    if let Some(obj) = self.scene.objects.iter_mut().find(|o| o.id == id) {
+                        let mut remove_idx = None;
+                        for (i, m) in obj.modifiers.iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                ui.label(m.name());
+                                if ui.small_button("X").clicked() { remove_idx = Some(i); }
+                            });
+                        }
+                        if obj.modifiers.is_empty() {
+                            ui.label(egui::RichText::new("No modifiers active.").color(TEXT_DIM).small());
+                        }
+                        if let Some(i) = remove_idx { obj.modifiers.remove(i); dirty = true; }
                     }
-                    if let Some(i) = remove_idx { obj.modifiers.remove(i); dirty = true; }
                 }
             }
             PropTab::Material => {
@@ -495,20 +611,34 @@ impl RenderletApp {
                     let current_mi = self.scene.objects.iter().find(|o| o.id == id).map(|o| o.material_index);
                     if let Some(mut mi) = current_mi {
                         let mat_names: Vec<String> = self.scene.materials.iter().map(|m| m.name.clone()).collect();
-                        egui::ComboBox::from_label("Slot")
-                            .selected_text(mat_names.get(mi).cloned().unwrap_or_default())
-                            .show_ui(ui, |ui| {
-                                for (idx, name) in mat_names.iter().enumerate() {
-                                    if ui.selectable_value(&mut mi, idx, name).changed() {
-                                        if let Some(obj) = self.scene.objects.iter_mut().find(|o| o.id == id) {
-                                            obj.material_index = mi;
-                                            dirty = true;
-                                        }
-                                    }
+                        // Real-time shaded material preview sphere thumbnail!
+                        if let Some(mat_snap) = self.scene.materials.get(mi).cloned() {
+                            self.ensure_mat_preview(ctx, &mat_snap);
+                            ui.horizontal(|ui| {
+                                if let Some(tex) = &self.mat_preview_tex {
+                                    ui.add(egui::Image::new(tex).fit_to_exact_size(egui::vec2(64.0, 64.0)).rounding(4.0));
                                 }
+                                ui.vertical(|ui| {
+                                    ui.strong(&mat_snap.name);
+                                    egui::ComboBox::from_id_source("mat_slot_cb")
+                                        .width(135.0)
+                                        .selected_text(mat_names.get(mi).cloned().unwrap_or_default())
+                                        .show_ui(ui, |ui| {
+                                            for (idx, name) in mat_names.iter().enumerate() {
+                                                if ui.selectable_value(&mut mi, idx, name).changed() {
+                                                    if let Some(obj) = self.scene.objects.iter_mut().find(|o| o.id == id) {
+                                                        obj.material_index = mi;
+                                                        dirty = true;
+                                                    }
+                                                }
+                                            }
+                                        });
+                                    ui.label(egui::RichText::new("Principled BSDF").color(TEXT_DIM).small());
+                                });
                             });
+                        }
+                        ui.add_space(4.0);
                         if let Some(mat) = self.scene.materials.get_mut(mi) {
-                            ui.strong(format!("Principled BSDF · {}", mat.name));
                             ui.horizontal(|ui| { ui.label("Base Color"); dirty |= ui.color_edit_button_rgb(&mut mat.base_color).changed(); });
                             dirty |= ui.add(egui::Slider::new(&mut mat.metallic, 0.0..=1.0).text("Metallic")).changed();
                             dirty |= ui.add(egui::Slider::new(&mut mat.roughness, 0.03..=1.0).text("Roughness")).changed();
@@ -517,7 +647,19 @@ impl RenderletApp {
                             dirty |= ui.add(egui::Slider::new(&mut mat.ior, 1.0..=2.4).text("IOR")).changed();
                             dirty |= ui.add(egui::Slider::new(&mut mat.emission_strength, 0.0..=12.0).text("Emission")).changed();
                             ui.horizontal(|ui| { ui.label("Emit Color"); dirty |= ui.color_edit_button_rgb(&mut mat.emission).changed(); });
-                            dirty |= ui.checkbox(&mut mat.checker, "Procedural Checker").changed();
+                            egui::ComboBox::from_label("Pattern")
+                                .selected_text(mat.procedural.label())
+                                .show_ui(ui, |ui| {
+                                    for &pt in ProceduralTex::ALL {
+                                        if ui.selectable_value(&mut mat.procedural, pt, pt.label()).changed() {
+                                            mat.checker = pt == ProceduralTex::Checker;
+                                            dirty = true;
+                                        }
+                                    }
+                                });
+                            if mat.procedural != ProceduralTex::None || mat.checker {
+                                dirty |= ui.add(egui::Slider::new(&mut mat.checker_scale, 0.2..=4.0).text("Scale")).changed();
+                            }
                         }
                     }
                 }
@@ -559,9 +701,58 @@ impl RenderletApp {
         if dirty { self.mark_dirty(); }
     }
 
+    fn draw_n_panel(&mut self, ui: &mut egui::Ui, vp_rect: egui::Rect) {
+        if !self.show_n_panel { return; }
+        let panel_rect = egui::Rect::from_min_size(
+            egui::pos2(vp_rect.right() - 214.0, vp_rect.top() + 98.0),
+            egui::vec2(204.0, 224.0),
+        );
+        let mut dirty = false;
+        let area_ui = ui.child_ui(panel_rect, egui::Layout::top_down(egui::Align::LEFT), None);
+        let mut area_ui = area_ui;
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgba_unmultiplied(36, 36, 40, 232))
+            .stroke(egui::Stroke::new(1.0, BORDER))
+            .rounding(4.0)
+            .inner_margin(8.0)
+            .show(&mut area_ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.colored_label(ACCENT_ORANGE, egui::RichText::new("Item Transform (N)").strong().small());
+                });
+                ui.separator();
+                if let Some(obj) = self.selected_obj_mut() {
+                    ui.label(egui::RichText::new(&obj.name).strong().small());
+                    ui.label(egui::RichText::new("Location").color(TEXT_DIM).small());
+                    ui.horizontal(|ui| {
+                        dirty |= ui.add(egui::DragValue::new(&mut obj.location.x).speed(0.04).prefix("X ")).changed();
+                        dirty |= ui.add(egui::DragValue::new(&mut obj.location.y).speed(0.04).prefix("Y ")).changed();
+                        dirty |= ui.add(egui::DragValue::new(&mut obj.location.z).speed(0.04).prefix("Z ")).changed();
+                    });
+                    ui.label(egui::RichText::new("Rotation (°)").color(TEXT_DIM).small());
+                    ui.horizontal(|ui| {
+                        dirty |= ui.add(egui::DragValue::new(&mut obj.rotation.x).speed(1.0).prefix("X ")).changed();
+                        dirty |= ui.add(egui::DragValue::new(&mut obj.rotation.y).speed(1.0).prefix("Y ")).changed();
+                        dirty |= ui.add(egui::DragValue::new(&mut obj.rotation.z).speed(1.0).prefix("Z ")).changed();
+                    });
+                    ui.label(egui::RichText::new("Scale").color(TEXT_DIM).small());
+                    ui.horizontal(|ui| {
+                        dirty |= ui.add(egui::DragValue::new(&mut obj.scale.x).speed(0.02).prefix("X ")).changed();
+                        dirty |= ui.add(egui::DragValue::new(&mut obj.scale.y).speed(0.02).prefix("Y ")).changed();
+                        dirty |= ui.add(egui::DragValue::new(&mut obj.scale.z).speed(0.02).prefix("Z ")).changed();
+                    });
+                    ui.separator();
+                    let mesh = obj.eval_local_mesh();
+                    ui.label(egui::RichText::new(format!("Verts {} · Tris {}", mesh.vert_count(), mesh.tri_count())).color(TEXT_DIM).small());
+                } else {
+                    ui.label(egui::RichText::new("No active object").color(TEXT_DIM).small());
+                }
+            });
+        if dirty { self.mark_dirty(); }
+    }
+
     fn draw_timeline_and_status(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::bottom("timeline")
-            .exact_height(60.0)
+            .exact_height(78.0)
             .frame(egui::Frame::none().fill(BG_SUB).stroke(egui::Stroke::new(1.0, BORDER)).inner_margin(egui::Margin::symmetric(8.0, 4.0)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -576,11 +767,11 @@ impl RenderletApp {
                         self.insert_keyframe();
                     }
                     let mut f = self.scene.frame;
-                    if ui.add(egui::Slider::new(&mut f, 1..=self.scene.frame_end).text("Frame")).changed() {
+                    if ui.add(egui::DragValue::new(&mut f).range(1..=self.scene.frame_end).prefix("Frame ")).changed() {
                         self.scene.evaluate_frame(f);
                         self.mark_dirty();
                     }
-                    ui.label(egui::RichText::new(format!("End {}", self.scene.frame_end)).color(TEXT_DIM).small());
+                    ui.label(egui::RichText::new(format!("/ {}", self.scene.frame_end)).color(TEXT_DIM).small());
                     if let Some(id) = self.selected_id {
                         if let Some(obj) = self.scene.objects.iter().find(|o| o.id == id) {
                             if !obj.keyframes.is_empty() {
@@ -591,7 +782,37 @@ impl RenderletApp {
                         }
                     }
                 });
-                ui.separator();
+                // Visual Blender-style interactive timeline ruler with gold keyframe diamonds!
+                let (track, track_resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), egui::Sense::click_and_drag());
+                if track_resp.clicked() || track_resp.dragged() {
+                    if let Some(pos) = track_resp.interact_pointer_pos() {
+                        let t = ((pos.x - track.left()) / track.width().max(1.0)).clamp(0.0, 1.0);
+                        let new_f = (1.0 + t * (self.scene.frame_end - 1) as f32).round() as u32;
+                        self.scene.evaluate_frame(new_f);
+                        self.mark_dirty();
+                    }
+                }
+                let tp = ui.painter();
+                tp.rect_filled(track, egui::Rounding::same(3.0), BG_DEEP);
+                for tick in (0..=self.scene.frame_end).step_by(10) {
+                    let x = track.left() + (tick as f32 / self.scene.frame_end.max(1) as f32) * track.width();
+                    tp.line_segment([egui::pos2(x, track.top()), egui::pos2(x, track.top() + 6.0)], egui::Stroke::new(1.0, egui::Color32::from_rgb(76, 76, 82)));
+                }
+                // Gold diamond markers for selected object keyframes
+                if let Some(id) = self.selected_id {
+                    if let Some(obj) = self.scene.objects.iter().find(|o| o.id == id) {
+                        for kf in &obj.keyframes {
+                            let x = track.left() + ((kf.frame.saturating_sub(1)) as f32 / self.scene.frame_end.saturating_sub(1).max(1) as f32) * track.width();
+                            let c = egui::pos2(x, track.center().y + 2.0);
+                            tp.add(egui::Shape::convex_polygon(vec![c + egui::vec2(0.0, -5.0), c + egui::vec2(5.0, 0.0), c + egui::vec2(0.0, 5.0), c + egui::vec2(-5.0, 0.0)], ACCENT_ORANGE, egui::Stroke::NONE));
+                        }
+                    }
+                }
+                // Blue playhead line
+                let px = track.left() + ((self.scene.frame.saturating_sub(1)) as f32 / self.scene.frame_end.saturating_sub(1).max(1) as f32) * track.width();
+                tp.line_segment([egui::pos2(px, track.top()), egui::pos2(px, track.bottom())], egui::Stroke::new(2.0, ACCENT_BLUE));
+                tp.rect_filled(egui::Rect::from_center_size(egui::pos2(px, track.top() + 4.0), egui::vec2(14.0, 9.0)), egui::Rounding::same(2.0), ACCENT_BLUE);
+
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(&self.status).color(TEXT_DIM).small());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -605,13 +826,32 @@ impl RenderletApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(BG_DEEP))
             .show(ctx, |ui| {
-                // Blender Viewport Header Bar (Object Mode + Transform Orientation + Pivot + Shading Spheres)
+                // Blender Viewport Header Bar
                 egui::Frame::none().fill(BG_SUB).stroke(egui::Stroke::new(1.0, BORDER)).inner_margin(egui::Margin::symmetric(8.0, 3.0)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new("Object Mode").strong());
                         ui.separator();
+                        let mut next_preset = None;
+                        egui::ComboBox::from_id_source("preset_cb")
+                            .width(126.0)
+                            .selected_text(&self.scene.name)
+                            .show_ui(ui, |ui| {
+                                for (k, lbl) in [
+                                    ("studio", "Studio Still Life"),
+                                    ("cornell", "Cornell Prism GI"),
+                                    ("cyber", "Neon Cyber Core"),
+                                    ("archway", "Golden Archway"),
+                                    ("gallery", "Sculpture Gallery"),
+                                    ("cube", "Default Cube"),
+                                ] {
+                                    if ui.selectable_label(self.preset_key == k, lbl).clicked() {
+                                        next_preset = Some(k);
+                                    }
+                                }
+                            });
+                        if let Some(k) = next_preset { self.switch_preset(k); }
                         egui::ComboBox::from_id_source("orient_cb")
-                            .width(68.0)
+                            .width(64.0)
                             .selected_text(self.viewport.orientation.label())
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(&mut self.viewport.orientation, TransformOrientation::Global, "Global");
@@ -619,16 +859,16 @@ impl RenderletApp {
                                 ui.selectable_value(&mut self.viewport.orientation, TransformOrientation::View, "View");
                             });
                         egui::ComboBox::from_id_source("pivot_cb")
-                            .width(96.0)
+                            .width(92.0)
                             .selected_text(self.viewport.pivot.label())
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(&mut self.viewport.pivot, PivotPoint::Median, "Median Point");
                                 ui.selectable_value(&mut self.viewport.pivot, PivotPoint::Cursor, "3D Cursor");
                                 ui.selectable_value(&mut self.viewport.pivot, PivotPoint::Origin, "Individual Origins");
                             });
-                        ui.separator();
                         ui.checkbox(&mut self.viewport.show_overlays, "Overlays");
                         ui.checkbox(&mut self.viewport.show_grid, "Grid");
+                        ui.toggle_value(&mut self.show_n_panel, "N");
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             for (mode, idx, tip) in [
                                 (ShadingMode::Rendered, 3u8, "Rendered (Live Path Trace) [Z]"),
@@ -643,7 +883,9 @@ impl RenderletApp {
                         });
                     });
                 });
+                let vp_rect = ui.available_rect_before_wrap();
                 self.viewport.draw(ui, &mut self.scene, self.selected_id);
+                self.draw_n_panel(ui, vp_rect);
             });
     }
 }
@@ -668,7 +910,7 @@ impl eframe::App for RenderletApp {
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("renderlet Studio v1.0.0 — Pure-Rust 3D & Path Tracer")
+            .with_title("renderlet Studio v2.0.0 — Pure-Rust 3D & Path Tracer")
             .with_inner_size([1280.0, 760.0])
             .with_min_inner_size([860.0, 520.0]),
         renderer: eframe::Renderer::Glow,

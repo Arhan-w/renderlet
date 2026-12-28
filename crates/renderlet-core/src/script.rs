@@ -28,6 +28,8 @@ pub fn eval_script(src: &str, base: Option<Scene>) -> Result<Scene, String> {
             "arch" => PrimitiveKind::Arch,
             "vase" => PrimitiveKind::Vase,
             "helix" => PrimitiveKind::Helix,
+            "diamond" | "gem" => PrimitiveKind::Diamond,
+            "ring" | "halo" => PrimitiveKind::Ring,
             other => return Err(format!("line {}: unknown primitive '{other}'", ln + 1)),
         };
 

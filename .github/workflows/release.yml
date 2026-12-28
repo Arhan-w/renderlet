@@ -73,12 +73,14 @@ jobs:
             local prop="$4"
             local wait_s="$5"
             local tool="$6"
-            echo "=== Capturing $name ($preset / $shading / $prop / $tool) ==="
+            local npanel="$7"
+            echo "=== Capturing $name ($preset / $shading / $prop / $tool / npanel=$npanel) ==="
             LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=3.3 \
             RENDERLET_INITIAL_PRESET="$preset" \
             RENDERLET_INITIAL_SHADING="$shading" \
             RENDERLET_INITIAL_PROP="$prop" \
             RENDERLET_INITIAL_TOOL="$tool" \
+            RENDERLET_INITIAL_NPANEL="$npanel" \
             xvfb-run -a -s "-screen 0 1280x760x24" bash -c "
               ./target/release/renderlet-studio > gui-shots/${name}.log 2>&1 &
               PID=\$!
@@ -90,9 +92,12 @@ jobs:
             ls -lh "gui-shots/${name}.png"
             cat "gui-shots/${name}.log" || true
           }
-          capture_shot "renderlet-studio-rendered" "studio" "rendered" "material" 15 "select"
-          capture_shot "renderlet-studio-modeling" "studio" "solid" "modifiers" 5 "move"
-          capture_shot "renderlet-studio-archway"  "archway" "rendered" "world" 15 "select"
+          capture_shot "v2-studio-rendered"  "studio"  "rendered"  "material"  18 "select" "0"
+          capture_shot "v2-cornell-gi"       "cornell" "rendered"  "render"    20 "select" "0"
+          capture_shot "v2-cyber-neon"       "cyber"   "rendered"  "world"     20 "select" "0"
+          capture_shot "v2-modeling-solid"   "studio"  "solid"     "modifiers"  5 "rotate" "1"
+          capture_shot "v2-gallery-material" "gallery" "material"  "material"   5 "move"   "1"
+          capture_shot "v2-archway-wireframe" "archway" "wireframe" "camera"    5 "scale"  "0"
           ls -lh gui-shots/
       - uses: actions/upload-artifact@v4
         with:

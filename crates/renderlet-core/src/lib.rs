@@ -12,5 +12,5 @@ pub use bvh::Bvh;
 pub use math::{Aabb, Mat4, Ray, Rng, Vec3};
 pub use mesh::{PrimitiveKind, TriMesh};
 pub use modifiers::Modifier;
-pub use pathtracer::{render_samples, render_scene_rgba, FrameBuffer};
-pub use scene::{Camera, Keyframe, Light, LightKind, Material, ObjectNode, RenderSettings, Scene, WorldPreset, WorldSettings};
+pub use pathtracer::{render_material_preview, render_samples, render_scene_rgba, FrameBuffer};
+pub use scene::{Camera, Keyframe, Light, LightKind, Material, ObjectNode, ProceduralTex, RenderSettings, Scene, WorldPreset, WorldSettings};

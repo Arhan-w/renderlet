@@ -3,8 +3,8 @@
 //! Progressive Accumulation, Bilateral Edge-Aware Denoiser, and ACES Filmic Grading).
 
 use crate::bvh::Bvh;
-use crate::math::{Ray, Rng, Vec3, EPS, PI, TAU};
-use crate::scene::{LightKind, Material, Scene, WorldPreset, WorldSettings};
+use crate::math::{noise3, Ray, Rng, Vec3, EPS, PI, TAU};
+use crate::scene::{LightKind, Material, ProceduralTex, Scene, WorldPreset, WorldSettings};
 use std::thread;
 
 #[derive(Clone)]
@@ -31,6 +31,10 @@ impl FrameBuffer {
     }
 
     pub fn to_rgba_u8(&self, exposure: f32, denoise: bool) -> Vec<u8> {
+        self.to_rgba_u8_graded(exposure, denoise, 0.0, 0.0)
+    }
+
+    pub fn to_rgba_u8_graded(&self, exposure: f32, denoise: bool, bloom: f32, vignette: f32) -> Vec<u8> {
         let w = self.width as usize;
         let h = self.height as usize;
         let inv = if self.samples > 0 { exposure / self.samples as f32 } else { 0.0 };
@@ -63,10 +67,64 @@ impl FrameBuffer {
             }
         }
 
+        // Separable box-blurred highlight Bloom / Glare pass (zero deps, cinema look!)
+        if bloom > 0.005 && w > 8 && h > 8 {
+            let threshold = 1.05;
+            let mut glow: Vec<Vec3> = lin.iter().map(|&c| {
+                let l = c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722;
+                if l > threshold { c * ((l - threshold) / l.max(0.01)).clamp(0.0, 2.5) } else { Vec3::ZERO }
+            }).collect();
+            let rad = (w.min(h) / 48).clamp(3, 12) as i32;
+            let mut tmp = vec![Vec3::ZERO; w * h];
+            for _ in 0..2 {
+                for y in 0..h {
+                    let row = y * w;
+                    let mut acc = Vec3::ZERO;
+                    let mut cnt = 0.0_f32;
+                    for x in 0..(rad as usize).min(w) { acc += glow[row + x]; cnt += 1.0; }
+                    for x in 0..w {
+                        let add_x = x as i32 + rad;
+                        if add_x < w as i32 { acc += glow[row + add_x as usize]; cnt += 1.0; }
+                        let sub_x = x as i32 - rad - 1;
+                        if sub_x >= 0 { acc -= glow[row + sub_x as usize]; cnt -= 1.0; }
+                        tmp[row + x] = acc * (1.0 / cnt.max(1.0));
+                    }
+                }
+                for x in 0..w {
+                    let mut acc = Vec3::ZERO;
+                    let mut cnt = 0.0_f32;
+                    for y in 0..(rad as usize).min(h) { acc += tmp[y * w + x]; cnt += 1.0; }
+                    for y in 0..h {
+                        let add_y = y as i32 + rad;
+                        if add_y < h as i32 { acc += tmp[add_y as usize * w + x]; cnt += 1.0; }
+                        let sub_y = y as i32 - rad - 1;
+                        if sub_y >= 0 { acc -= tmp[sub_y as usize * w + x]; cnt -= 1.0; }
+                        glow[y * w + x] = acc * (1.0 / cnt.max(1.0));
+                    }
+                }
+            }
+            for i in 0..lin.len() {
+                lin[i] += glow[i] * bloom;
+            }
+        }
+
         let mut out = Vec::with_capacity(w * h * 4);
-        for c in lin {
-            let srgb = c.aces_filmic().to_srgb_u8();
-            out.extend_from_slice(&[srgb[0], srgb[1], srgb[2], 255]);
+        let cx = w as f32 * 0.5;
+        let cy = h as f32 * 0.5;
+        let inv_r = 1.0 / (cx * cx + cy * cy).sqrt().max(1.0);
+        for y in 0..h {
+            for x in 0..w {
+                let mut c = lin[y * w + x];
+                if vignette > 0.005 {
+                    let dx = x as f32 - cx;
+                    let dy = y as f32 - cy;
+                    let d = (dx * dx + dy * dy).sqrt() * inv_r;
+                    let fall = (1.0 - vignette * (d * d)).clamp(0.38, 1.0);
+                    c = c * fall;
+                }
+                let srgb = c.aces_filmic().to_srgb_u8();
+                out.extend_from_slice(&[srgb[0], srgb[1], srgb[2], 255]);
+            }
         }
         out
     }
@@ -205,13 +263,38 @@ fn ggx_d(ndh: f32, alpha: f32) -> f32 {
 
 fn eval_albedo(mat: &Material, pos: Vec3) -> Vec3 {
     let base = Vec3::from_array(mat.base_color);
-    if !mat.checker {
-        return base;
-    }
+    let alt = Vec3::from_array(mat.checker_color);
+    let tex = if mat.procedural != ProceduralTex::None {
+        mat.procedural
+    } else if mat.checker {
+        ProceduralTex::Checker
+    } else {
+        ProceduralTex::None
+    };
     let s = mat.checker_scale.max(0.05);
-    let cx = (pos.x * s).floor() as i32;
-    let cy = (pos.y * s).floor() as i32;
-    if (cx + cy) & 1 == 0 { base } else { Vec3::from_array(mat.checker_color) }
+    match tex {
+        ProceduralTex::None => base,
+        ProceduralTex::Checker => {
+            let cx = (pos.x * s).floor() as i32;
+            let cy = (pos.y * s).floor() as i32;
+            if (cx + cy) & 1 == 0 { base } else { alt }
+        }
+        ProceduralTex::Marble => {
+            let n = noise3(pos * (s * 1.9)) + noise3(pos * (s * 4.2)) * 0.45;
+            let vein = ((pos.x * s * 2.2 + pos.y * s * 1.4 + n * 4.2).sin() * 0.5 + 0.5).powf(0.45);
+            alt.lerp(base, vein)
+        }
+        ProceduralTex::Wood => {
+            let r = (pos.x * pos.x + pos.y * pos.y).sqrt() * s * 3.8 + noise3(pos * (s * 2.4)) * 1.4;
+            let ring = r.fract();
+            let grain = (ring * TAU).sin() * 0.5 + 0.5;
+            base.lerp(base * 0.48, grain * 0.65)
+        }
+        ProceduralTex::Brushed => {
+            let streak = noise3(Vec3::new(pos.x * s * 18.0, pos.y * s * 2.2, pos.z * s * 18.0));
+            base * (0.86 + streak * 0.24)
+        }
+    }
 }
 
 fn trace_ray(mut ray: Ray, bvh: &Bvh, scene: &Scene, max_bounces: u32, rng: &mut Rng) -> Vec3 {
@@ -223,6 +306,14 @@ fn trace_ray(mut ray: Ray, bvh: &Bvh, scene: &Scene, max_bounces: u32, rng: &mut
             radiance += throughput.mul_elem(sample_environment(ray.dir, &scene.world));
             break;
         };
+
+        // Subtle atmospheric / volumetric distance fog on primary rays
+        if bounce == 0 && scene.world.fog_density > 0.0005 {
+            let fog_t = (1.0 - (-hit.t * scene.world.fog_density).exp()).clamp(0.0, 0.88);
+            let fog_col = Vec3::from_array(scene.world.fog_color);
+            radiance += throughput.mul_elem(fog_col) * fog_t;
+            throughput = throughput * (1.0 - fog_t * 0.85);
+        }
 
         let mat = scene.materials.get(hit.mat_index).cloned().unwrap_or_default();
         let albedo = eval_albedo(&mat, hit.pos);
@@ -238,7 +329,7 @@ fn trace_ray(mut ray: Ray, bvh: &Bvh, scene: &Scene, max_bounces: u32, rng: &mut
         let v = -ray.dir;
         let ndv = n.dot(v).max(1e-4);
 
-        // Refractive Dielectric Glass (IOR + Fresnel reflection/refraction!)
+        // Refractive Dielectric Glass (IOR + Fresnel reflection/refraction + Beer-Lambert tint!)
         if mat.transmission > 0.05 && rng.f32() < mat.transmission {
             let eta = if hit.front_face { 1.0 / mat.ior.max(1.01) } else { mat.ior.max(1.01) };
             let f0 = ((1.0 - mat.ior) / (1.0 + mat.ior)).powi(2);
@@ -252,7 +343,13 @@ fn trace_ray(mut ray: Ray, bvh: &Bvh, scene: &Scene, max_bounces: u32, rng: &mut
                     None => ray.dir.reflect(n),
                 }
             };
-            throughput = throughput.mul_elem(albedo.lerp(Vec3::ONE, 0.25));
+            if !hit.front_face {
+                let sigma = (Vec3::ONE - albedo.clamp(0.05, 0.99)) * 0.65;
+                let atten = Vec3::new((-sigma.x * hit.t).exp(), (-sigma.y * hit.t).exp(), (-sigma.z * hit.t).exp());
+                throughput = throughput.mul_elem(atten);
+            } else {
+                throughput = throughput.mul_elem(albedo.lerp(Vec3::ONE, 0.45));
+            }
             let bias = if new_dir.dot(hit.geom_normal) >= 0.0 { hit.geom_normal } else { -hit.geom_normal };
             ray = Ray::new(hit.pos + bias * 0.0025, new_dir);
             continue;
@@ -364,11 +461,64 @@ pub fn render_samples(fb: &mut FrameBuffer, bvh: &Bvh, scene: &Scene, add_sample
     fb.samples += add_samples;
 }
 
-/// Fast headless render returning RGBA8 buffer.
+/// Fast headless render returning RGBA8 buffer with full Bloom & Vignette grading.
 pub fn render_scene_rgba(scene: &Scene, width: u32, height: u32, samples: u32) -> (FrameBuffer, Vec<u8>) {
     let bvh = Bvh::build_from_scene(scene);
     let mut fb = FrameBuffer::new(width, height);
     render_samples(&mut fb, &bvh, scene, samples.max(1));
-    let rgba = fb.to_rgba_u8(scene.render.exposure, scene.render.denoise);
+    let rgba = fb.to_rgba_u8_graded(
+        scene.render.exposure,
+        scene.render.denoise,
+        scene.render.bloom,
+        scene.render.vignette,
+    );
     (fb, rgba)
+}
+
+/// Instant analytic sphere shader preview thumbnail for the Properties Material tab (Blender-exact!).
+pub fn render_material_preview(mat: &Material, size: u32) -> Vec<u8> {
+    let s = size.clamp(32, 128);
+    let mut out = Vec::with_capacity((s * s * 4) as usize);
+    let key = Vec3::new(0.62, -0.58, 0.53).normalize();
+    let rim = Vec3::new(-0.72, 0.45, 0.52).normalize();
+    let view = Vec3::new(0.0, -1.0, 0.0);
+    for y in 0..s {
+        for x in 0..s {
+            let nx = (x as f32 + 0.5) / s as f32 * 2.0 - 1.0;
+            let nz = 1.0 - (y as f32 + 0.5) / s as f32 * 2.0;
+            let r2 = nx * nx + nz * nz;
+            if r2 > 0.88 {
+                let bg = if ((x / 8) + (y / 8)) & 1 == 0 { 42 } else { 52 };
+                out.extend_from_slice(&[bg, bg, bg + 2, 255]);
+                continue;
+            }
+            let z_norm = (0.88 - r2).sqrt();
+            let n = Vec3::new(nx, -z_norm, nz).normalize();
+            let pos = n * 1.4;
+            let albedo = eval_albedo(mat, pos);
+            let rough = mat.roughness.clamp(0.04, 1.0);
+            let alpha = rough * rough;
+            let metal = mat.metallic.clamp(0.0, 1.0);
+            let ndv = n.dot(view).max(0.01);
+            let f0 = Vec3::splat(0.04).lerp(albedo, metal);
+            let h = (view + key).normalize();
+            let ndl = n.dot(key).max(0.0);
+            let spec = schlick_vec(view.dot(h).max(0.0), f0) * (ggx_d(n.dot(h).max(0.0), alpha) * 0.35);
+            let diff = albedo * ((1.0 - metal) * (ndl * 0.92 + 0.14));
+            let rim_lit = Vec3::new(0.55, 0.72, 1.0) * (n.dot(rim).max(0.0).powf(2.2) * (0.28 + metal * 0.5));
+            let coat = Vec3::ONE * (mat.clearcoat * n.dot(h).max(0.0).powf(64.0) * 1.6);
+            let glass = if mat.transmission > 0.1 {
+                let fres = schlick(ndv, 0.04);
+                let inner = albedo.lerp(Vec3::new(0.75, 0.88, 1.0), 0.35) * (0.35 + (1.0 - r2) * 0.65);
+                inner * (1.0 - fres) + Vec3::ONE * fres * 1.2
+            } else {
+                Vec3::ZERO
+            };
+            let emit = Vec3::from_array(mat.emission) * (mat.emission_strength * 0.55);
+            let base = (diff + spec + rim_lit + coat).lerp(glass, mat.transmission.clamp(0.0, 0.9)) + emit;
+            let srgb = (base * 1.05).aces_filmic().to_srgb_u8();
+            out.extend_from_slice(&[srgb[0], srgb[1], srgb[2], 255]);
+        }
+    }
+    out
 }

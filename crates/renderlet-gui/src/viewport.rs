@@ -272,7 +272,12 @@ impl Viewport {
             if fb.samples < target_spp {
                 let step = if fb.samples == 0 { 1 } else if fb.samples < 8 { 2 } else { 4 };
                 render_samples(fb, bvh, scene, step.min(target_spp - fb.samples));
-                let rgba = fb.to_rgba_u8(scene.render.exposure, scene.render.denoise && fb.samples >= 4);
+                let rgba = fb.to_rgba_u8_graded(
+                    scene.render.exposure,
+                    scene.render.denoise && fb.samples >= 4,
+                    if fb.samples >= 4 { scene.render.bloom } else { 0.0 },
+                    scene.render.vignette,
+                );
                 let img = ColorImage::from_rgba_unmultiplied([fb.width as usize, fb.height as usize], &rgba);
                 match &mut self.pt_tex {
                     Some(tex) => tex.set(img, TextureOptions::LINEAR),
@@ -331,6 +336,24 @@ impl Viewport {
 
     fn draw_object_gizmo(&self, painter: &Painter, rect: Rect, origin: Vec3) {
         let Some((o, _)) = self.project(origin, rect) else { return; };
+        if self.tool == ActiveTool::Rotate {
+            // Blender-style RGB rotation trackball rings!
+            let r = (rect.height() * 0.14).clamp(44.0, 92.0);
+            painter.circle_stroke(o, r, Stroke::new(1.6, Color32::from_rgba_unmultiplied(220, 220, 225, 130)));
+            painter.circle_stroke(o, r * 0.86, Stroke::new(2.0, AXIS_Z));
+            let ring_x = (0..=28).filter_map(|i| {
+                let a = i as f32 / 28.0 * std::f32::consts::TAU;
+                self.project(origin + Vec3::new(0.0, a.cos(), a.sin()) * 1.15, rect).map(|(p, _)| p)
+            }).collect::<Vec<_>>();
+            if ring_x.len() > 2 { painter.add(egui::Shape::line(ring_x, Stroke::new(2.0, AXIS_X))); }
+            let ring_y = (0..=28).filter_map(|i| {
+                let a = i as f32 / 28.0 * std::f32::consts::TAU;
+                self.project(origin + Vec3::new(a.cos(), 0.0, a.sin()) * 1.15, rect).map(|(p, _)| p)
+            }).collect::<Vec<_>>();
+            if ring_y.len() > 2 { painter.add(egui::Shape::line(ring_y, Stroke::new(2.0, AXIS_Y))); }
+            painter.circle_filled(o, 4.0, ACCENT_ORANGE);
+            return;
+        }
         let len = (self.distance * 0.18).clamp(0.7, 2.2);
         for (dir, col) in [(Vec3::X, AXIS_X), (Vec3::Y, AXIS_Y), (Vec3::Z, AXIS_Z)] {
             if let Some((end, _)) = self.project(origin + dir * len, rect) {
@@ -338,12 +361,17 @@ impl Viewport {
                 if self.tool == ActiveTool::Scale {
                     painter.rect_filled(Rect::from_center_size(end, egui::vec2(7.0, 7.0)), 1.0, col);
                 } else {
-                    painter.circle_filled(end, 4.5, col);
+                    // Crisp arrowhead tip
+                    let d = (end - o).normalized();
+                    let perp = egui::vec2(-d.y, d.x);
+                    let tip = end + d * 6.0;
+                    let pts = vec![tip, end - d * 2.0 + perp * 4.5, end - d * 2.0 - perp * 4.5];
+                    painter.add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
                 }
             }
         }
-        painter.circle_filled(o, 5.0, Color32::WHITE);
-        painter.circle_stroke(o, 5.0, Stroke::new(1.5, ACCENT_ORANGE));
+        painter.circle_filled(o, 4.8, Color32::WHITE);
+        painter.circle_stroke(o, 4.8, Stroke::new(1.5, ACCENT_ORANGE));
     }
 
     fn draw_raster(&self, painter: &Painter, rect: Rect, scene: &Scene, selected_id: Option<u32>) {

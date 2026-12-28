@@ -16,6 +16,8 @@ pub enum PrimitiveKind {
     Arch,
     Vase,
     Helix,
+    Diamond,
+    Ring,
 }
 
 impl PrimitiveKind {
@@ -31,11 +33,14 @@ impl PrimitiveKind {
             Self::Arch => "Roman Arch",
             Self::Vase => "Ceramic Vase",
             Self::Helix => "Helix Coil",
+            Self::Diamond => "Gem Diamond",
+            Self::Ring => "Bevel Ring",
         }
     }
     pub const ALL: &'static [PrimitiveKind] = &[
         Self::Cube, Self::UvSphere, Self::Icosphere, Self::Cylinder, Self::Cone,
         Self::Torus, Self::Plane, Self::Arch, Self::Vase, Self::Helix,
+        Self::Diamond, Self::Ring,
     ];
 }
 
@@ -156,7 +161,39 @@ impl TriMesh {
             PrimitiveKind::Arch => Self::arch(0.85, 0.22, 0.42, 24),
             PrimitiveKind::Vase => Self::vase(36),
             PrimitiveKind::Helix => Self::helix(0.45, 0.09, 2.5, 1.4, 96, 12),
+            PrimitiveKind::Diamond => Self::diamond(0.58, 0.78),
+            PrimitiveKind::Ring => Self::torus(0.72, 0.065, 56, 14),
         }
+    }
+
+    pub fn diamond(radius: f32, height: f32) -> Self {
+        let mut m = Self::new();
+        let top = Vec3::new(0.0, 0.0, height * 0.62);
+        let bot = Vec3::new(0.0, 0.0, -height * 0.78);
+        let table_z = height * 0.42;
+        let girdle_z = height * 0.14;
+        let segs = 10usize;
+        let push_tri = |mesh: &mut TriMesh, a: Vec3, b: Vec3, c: Vec3| {
+            let n = (b - a).cross(c - a).normalize();
+            let base = mesh.positions.len() as u32;
+            mesh.positions.extend_from_slice(&[a, b, c]);
+            mesh.normals.extend_from_slice(&[n, n, n]);
+            mesh.uvs.extend_from_slice(&[[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]]);
+            mesh.indices.push([base, base + 1, base + 2]);
+        };
+        for i in 0..segs {
+            let a0 = i as f32 / segs as f32 * TAU;
+            let a1 = (i + 1) as f32 / segs as f32 * TAU;
+            let t0 = Vec3::new(a0.cos() * radius * 0.56, a0.sin() * radius * 0.56, table_z);
+            let t1 = Vec3::new(a1.cos() * radius * 0.56, a1.sin() * radius * 0.56, table_z);
+            let g0 = Vec3::new(a0.cos() * radius, a0.sin() * radius, girdle_z);
+            let g1 = Vec3::new(a1.cos() * radius, a1.sin() * radius, girdle_z);
+            push_tri(&mut m, top, t0, t1);
+            push_tri(&mut m, t0, g0, g1);
+            push_tri(&mut m, t0, g1, t1);
+            push_tri(&mut m, g0, bot, g1);
+        }
+        m
     }
 
     pub fn cube(half: f32) -> Self {
