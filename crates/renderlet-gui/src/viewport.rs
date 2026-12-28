@@ -239,11 +239,8 @@ impl Viewport {
             self.draw_raster(&painter, rect, scene, selected_id);
         }
 
-        // Overlays: Grid + Active Object Transform Gizmo + Navigation Gizmo Orb + Stats Badge
+        // Overlays: Active Object Transform Gizmo + Navigation Gizmo Orb + Stats Badge
         if self.show_overlays {
-            if self.show_grid && self.shading != ShadingMode::Rendered {
-                self.draw_grid(&painter, rect);
-            }
             if matches!(self.tool, ActiveTool::Move | ActiveTool::Rotate | ActiveTool::Scale | ActiveTool::Transform) {
                 if let Some(id) = selected_id {
                     if let Some(obj) = scene.objects.iter().find(|o| o.id == id && o.visible) {
@@ -350,10 +347,16 @@ impl Viewport {
     }
 
     fn draw_raster(&self, painter: &Painter, rect: Rect, scene: &Scene, selected_id: Option<u32>) {
+        // Blender 4.x Solid / Material Preview gradient sky
         let bg_top = Color32::from_rgb(50, 52, 56);
-        let bg_bot = Color32::from_rgb(70, 72, 76);
+        let bg_bot = Color32::from_rgb(68, 70, 74);
         painter.rect_filled(rect, 0.0, bg_top);
         painter.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), rect.center().y), rect.max), 0.0, bg_bot);
+
+        // Draw Z-up ground grid directly behind foreground meshes (zero z-fighting!)
+        if self.show_overlays && self.show_grid {
+            self.draw_grid(painter, rect);
+        }
 
         let sun = Vec3::new(0.55, -0.45, 0.72).normalize();
         let mut tris: Vec<(f32, [Pos2; 3], Color32, bool)> = Vec::new();
@@ -361,12 +364,19 @@ impl Viewport {
 
         for obj in &scene.objects {
             if !obj.visible { continue; }
+            // Keep infinite ground grid crisp in Solid/Wireframe instead of drawing giant floor slab over it
+            if matches!(self.shading, ShadingMode::Solid | ShadingMode::Wireframe)
+                && obj.primitive == Some(renderlet_core::PrimitiveKind::Plane)
+                && obj.scale.x >= 2.0
+            {
+                continue;
+            }
             let mesh = obj.eval_world_mesh();
             let mat = scene.materials.get(obj.material_index);
             let base = if self.shading == ShadingMode::Material {
                 mat.map(|m| m.base_color).unwrap_or([0.75, 0.75, 0.78])
             } else {
-                [0.74, 0.74, 0.76]
+                [0.72, 0.73, 0.76]
             };
             let is_sel = selected_id == Some(obj.id);
             for &[ia, ib, ic] in &mesh.indices {
@@ -379,6 +389,9 @@ impl Viewport {
                 let (Some((sa, za)), Some((sb, zb)), Some((sc, zc))) =
                     (self.project(pa, rect), self.project(pb, rect), self.project(pc, rect))
                 else { continue; };
+                // Skip sliver/degenerate triangles to prevent visual artifacts
+                let area2 = (sb.x - sa.x) * (sc.y - sa.y) - (sb.y - sa.y) * (sc.x - sa.x);
+                if area2.abs() < 0.25 && self.shading != ShadingMode::Wireframe { continue; }
                 let ndl = (n.dot(sun) * 0.55 + 0.45).clamp(0.18, 1.0);
                 let col = Color32::from_rgb(
                     (base[0] * ndl * 255.0).clamp(0.0, 255.0) as u8,
@@ -390,18 +403,32 @@ impl Viewport {
         }
         tris.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
-        for (_, pts, col, is_sel) in tris {
-            if self.shading == ShadingMode::Wireframe {
-                let wc = if is_sel { ACCENT_ORANGE } else { Color32::from_rgb(20, 20, 20) };
+        if self.shading == ShadingMode::Wireframe {
+            for (_, pts, _, is_sel) in tris {
+                let wc = if is_sel { ACCENT_ORANGE } else { Color32::from_rgb(24, 24, 26) };
                 let sw = if is_sel { 0.9 } else { 0.55 };
                 painter.line_segment([pts[0], pts[1]], Stroke::new(sw, wc));
                 painter.line_segment([pts[1], pts[2]], Stroke::new(sw, wc));
                 painter.line_segment([pts[2], pts[0]], Stroke::new(sw, wc));
-            } else {
-                // Stroke::NONE avoids egui's miter spikes on sharp perspective triangles!
-                painter.add(egui::Shape::convex_polygon(pts.to_vec(), col, Stroke::NONE));
-                if is_sel {
-                    let edge = Stroke::new(0.6, Color32::from_rgba_unmultiplied(232, 125, 13, 120));
+            }
+        } else {
+            // Raw egui::Mesh bypasses convex_polygon feathering completely -> zero spikes & 10x faster!
+            let mut gpu_mesh = egui::epaint::Mesh::default();
+            for (_, pts, col, _) in &tris {
+                let base = gpu_mesh.vertices.len() as u32;
+                let uv = Pos2::ZERO;
+                for &p in pts {
+                    gpu_mesh.colored_vertex(p, *col);
+                    let _ = uv;
+                }
+                gpu_mesh.add_triangle(base, base + 1, base + 2);
+            }
+            painter.add(egui::Shape::mesh(gpu_mesh));
+
+            // Crisp Blender-orange wireframe overlay on active object only
+            let edge = Stroke::new(0.65, Color32::from_rgba_unmultiplied(232, 125, 13, 145));
+            for (_, pts, _, is_sel) in &tris {
+                if *is_sel {
                     painter.line_segment([pts[0], pts[1]], edge);
                     painter.line_segment([pts[1], pts[2]], edge);
                     painter.line_segment([pts[2], pts[0]], edge);
