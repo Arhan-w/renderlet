@@ -153,7 +153,7 @@ impl Viewport {
     pub fn sync_from_scene_camera(&mut self, scene: &Scene) {
         let delta = scene.camera.location - scene.camera.target;
         self.target = scene.camera.target;
-        self.distance = delta.length().clamp(1.6, 36.0);
+        self.distance = delta.len().clamp(1.6, 36.0);
         let horiz = (delta.x * delta.x + delta.y * delta.y).sqrt();
         self.pitch = delta.z.atan2(horiz).clamp(-1.35, 1.48);
         self.yaw = delta.x.atan2(-delta.y);
