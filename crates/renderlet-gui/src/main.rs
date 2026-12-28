@@ -1015,7 +1015,8 @@ impl RenderletApp {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(&self.status).color(TEXT_DIM).small());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new(format!("Objects {} · Tris {} · Samples {}/{}", self.scene.objects.len(), self.scene.total_triangles(), self.viewport.sample_count(), self.scene.render.samples)).color(TEXT_DIM).small());
+                        let tris = self.viewport.cached_tri_count(&self.scene);
+                        ui.label(egui::RichText::new(format!("Objects {} · Tris {} · Samples {}/{}", self.scene.objects.len(), tris, self.viewport.sample_count(), self.scene.render.samples)).color(TEXT_DIM).small());
                     });
                 });
             });
@@ -1147,7 +1148,7 @@ impl eframe::App for RenderletApp {
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("renderlet Studio v4.0.0 — Pure-Rust Blender Suite")
+            .with_title("renderlet Studio v4.0.1 — Pure-Rust Blender Suite")
             .with_inner_size([1280.0, 760.0])
             .with_min_inner_size([860.0, 520.0]),
         renderer: eframe::Renderer::Glow,

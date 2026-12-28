@@ -12,21 +12,30 @@ pub struct FrameBuffer {
     pub width: u32,
     pub height: u32,
     pub accum: Vec<Vec3>,
+    /// Accumulated primary-ray world normals (used by the AOV edge-avoiding À-Trous denoiser).
+    pub normal_aov: Vec<Vec3>,
+    /// Accumulated primary-ray surface albedo (preserves sharp eyes, belts & textures during denoising).
+    pub albedo_aov: Vec<Vec3>,
     pub samples: u32,
 }
 
 impl FrameBuffer {
     pub fn new(width: u32, height: u32) -> Self {
+        let n = (width * height) as usize;
         Self {
             width,
             height,
-            accum: vec![Vec3::ZERO; (width * height) as usize],
+            accum: vec![Vec3::ZERO; n],
+            normal_aov: vec![Vec3::ZERO; n],
+            albedo_aov: vec![Vec3::ZERO; n],
             samples: 0,
         }
     }
 
     pub fn clear(&mut self) {
         self.accum.fill(Vec3::ZERO);
+        self.normal_aov.fill(Vec3::ZERO);
+        self.albedo_aov.fill(Vec3::ZERO);
         self.samples = 0;
     }
 
@@ -45,28 +54,122 @@ impl FrameBuffer {
         let inv = if self.samples > 0 { rs.exposure / self.samples as f32 } else { 0.0 };
         let mut lin: Vec<Vec3> = self.accum.iter().map(|&c| c * inv).collect();
 
-        if rs.denoise && self.samples >= 2 && w > 2 && h > 2 {
-            // Two-pass luminance-weighted edge-preserving bilateral denoiser
+        if rs.denoise && self.samples >= 2 && w > 4 && h > 4 {
+            // Production-grade 2-stage AOV-guided denoiser (zero deps, pure Rust):
+            //   1. Robust 3x3 normal+albedo-matched firefly outlier despike (kills Monte Carlo dots!)
+            //   2. 3-pass À-Trous edge-avoiding wavelet filter (step 1, 2, 4) preserving crisp edges/eyes!
             let lum = |c: Vec3| c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722;
-            for _ in 0..2 {
-                let src = lin.clone();
+            let inv_s = 1.0 / self.samples as f32;
+            let normals: Vec<Vec3> = self.normal_aov.iter().map(|&n| {
+                let v = n * inv_s;
+                let l2 = v.len_sq();
+                if l2 > 1e-6 { v * (1.0 / l2.sqrt()) } else { Vec3::Z }
+            }).collect();
+            let albedos: Vec<Vec3> = self.albedo_aov.iter().map(|&a| a * inv_s).collect();
+            let has_aov = self.albedo_aov.iter().any(|a| a.max_elem() > 1e-4);
+
+            // Stage 1: Outlier / firefly despeckle (single reused scratch buffer for low RAM!)
+            let mut src = lin.clone();
+            {
+                let mut lums = [0.0_f32; 8];
+                let mut cols = [Vec3::ZERO; 8];
                 for y in 1..h - 1 {
                     for x in 1..w - 1 {
-                        let c0 = src[y * w + x];
+                        let idx0 = y * w + x;
+                        let c0 = src[idx0];
                         let l0 = lum(c0);
-                        let mut sum = c0 * 1.6;
-                        let mut wsum = 1.6;
+                        let n0 = normals[idx0];
+                        let a0 = albedos[idx0];
+                        // Never touch pure emissive core pixels (keeps neon rings crisp & glowing)
+                        if a0.max_elem() > 1.3 { continue; }
+                        let mut cnt = 0usize;
                         for dy in -1i32..=1 {
                             for dx in -1i32..=1 {
                                 if dx == 0 && dy == 0 { continue; }
-                                let cn = src[(y as i32 + dy) as usize * w + (x as i32 + dx) as usize];
-                                let dl = (lum(cn) - l0).abs();
-                                let weight = (-dl * 5.2).exp() * (if dx == 0 || dy == 0 { 1.0 } else { 0.65 });
-                                sum += cn * weight;
-                                wsum += weight;
+                                let ni = (y as i32 + dy) as usize * w + (x as i32 + dx) as usize;
+                                if has_aov {
+                                    if n0.dot(normals[ni]) < 0.78 { continue; }
+                                    let da = albedos[ni] - a0;
+                                    if da.len_sq() > 0.14 { continue; }
+                                }
+                                lums[cnt] = lum(src[ni]);
+                                cols[cnt] = src[ni];
+                                cnt += 1;
                             }
                         }
-                        lin[y * w + x] = sum * (1.0 / wsum);
+                        if cnt >= 3 {
+                            // Insertion sort by luminance to grab true robust median
+                            for i in 1..cnt {
+                                let kl = lums[i];
+                                let kc = cols[i];
+                                let mut j = i;
+                                while j > 0 && lums[j - 1] > kl {
+                                    lums[j] = lums[j - 1];
+                                    cols[j] = cols[j - 1];
+                                    j -= 1;
+                                }
+                                lums[j] = kl;
+                                cols[j] = kc;
+                            }
+                            let med_l = lums[cnt / 2];
+                            let med_c = cols[cnt / 2];
+                            let max_ok = med_l * 1.85 + 0.10;
+                            if l0 > max_ok {
+                                // Smoothly pull firefly spike back onto the true surface irradiance!
+                                lin[idx0] = med_c;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Stage 2: 3-pass À-Trous edge-avoiding wavelet filter (step 1, 2, 4 -> huge 9x9 receptive field!)
+            let kernel = [1.0_f32 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
+            let base_sigma_l = (1.65 / (self.samples as f32).sqrt()).clamp(0.18, 0.78);
+            for pass in 0..3i32 {
+                let step = 1i32 << pass;
+                let sigma_l = base_sigma_l * (1.0 + pass as f32 * 0.45);
+                let inv_sigma_l = 1.0 / sigma_l.max(0.05);
+                src.copy_from_slice(&lin);
+                for y in 0..h {
+                    for x in 0..w {
+                        let idx0 = y * w + x;
+                        let c0 = src[idx0];
+                        let l0 = lum(c0);
+                        let n0 = normals[idx0];
+                        let a0 = albedos[idx0];
+                        let is_emissive = a0.max_elem() > 1.3;
+                        let mut sum = Vec3::ZERO;
+                        let mut wsum = 0.0_f32;
+                        for ky in -2i32..=2 {
+                            let sy = (y as i32 + ky * step).clamp(0, h as i32 - 1) as usize;
+                            let wy = kernel[(ky + 2) as usize];
+                            for kx in -2i32..=2 {
+                                let sx = (x as i32 + kx * step).clamp(0, w as i32 - 1) as usize;
+                                let wx = kernel[(kx + 2) as usize];
+                                let ni = sy * w + sx;
+                                let cn = src[ni];
+                                let dl = (lum(cn) - l0).abs();
+                                let wl = (-dl * inv_sigma_l).exp();
+                                let wn = if has_aov {
+                                    n0.dot(normals[ni]).max(0.0).powi(if is_emissive { 4 } else { 14 })
+                                } else {
+                                    1.0
+                                };
+                                let wa = if has_aov {
+                                    let da = albedos[ni] - a0;
+                                    (-da.len_sq() * (if is_emissive { 6.0 } else { 32.0 })).exp()
+                                } else {
+                                    1.0
+                                };
+                                let wt = wx * wy * wl * wn * wa;
+                                sum += cn * wt;
+                                wsum += wt;
+                            }
+                        }
+                        if wsum > 1e-6 {
+                            lin[idx0] = sum * (1.0 / wsum);
+                        }
                     }
                 }
             }
@@ -333,13 +436,71 @@ fn eval_albedo(mat: &Material, pos: Vec3) -> Vec3 {
     }
 }
 
-fn trace_ray(mut ray: Ray, bvh: &Bvh, scene: &Scene, max_bounces: u32, rng: &mut Rng) -> Vec3 {
+/// Lightweight virtual soft-light proxy derived from emissive scene objects for dot-free NEE!
+#[derive(Copy, Clone)]
+struct EmissiveProxy {
+    pos: Vec3,
+    color: Vec3,
+    energy: f32,
+    radius: f32,
+}
+
+fn collect_emissive_proxies(scene: &Scene) -> Vec<EmissiveProxy> {
+    let mut proxies = Vec::new();
+    for obj in &scene.objects {
+        if !obj.visible { continue; }
+        let Some(mat) = scene.materials.get(obj.material_index) else { continue; };
+        if mat.emission_strength <= 0.65 { continue; }
+        let e_col = Vec3::from_array(mat.emission);
+        if e_col.max_elem() <= 0.05 { continue; }
+        let r = obj.scale.x.max(obj.scale.y).max(obj.scale.z).clamp(0.18, 2.2) * 0.72;
+        let power = (mat.emission_strength * r * r * 0.42).clamp(0.4, 9.5);
+        proxies.push(EmissiveProxy {
+            pos: obj.location,
+            color: e_col,
+            energy: power,
+            radius: r.max(0.45),
+        });
+    }
+    // Keep top-10 strongest emissive proxies so NEE stays ultra-fast
+    proxies.sort_by(|a, b| b.energy.partial_cmp(&a.energy).unwrap_or(std::cmp::Ordering::Equal));
+    proxies.truncate(10);
+    proxies
+}
+
+fn pixel_hash(x: usize, y: usize) -> (f32, f32) {
+    let mut h = (x as u32).wrapping_mul(374_761_393).wrapping_add((y as u32).wrapping_mul(668_265_263));
+    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+    let h1 = h ^ (h >> 16);
+    let mut g = h1.wrapping_mul(2_246_822_519);
+    g = (g ^ (g >> 15)).wrapping_mul(3_266_489_917);
+    let h2 = g ^ (g >> 16);
+    ((h1 & 0xFFFF) as f32 / 65536.0, (h2 & 0xFFFF) as f32 / 65536.0)
+}
+
+fn trace_ray(
+    mut ray: Ray,
+    bvh: &Bvh,
+    scene: &Scene,
+    proxies: &[EmissiveProxy],
+    max_bounces: u32,
+    rng: &mut Rng,
+) -> (Vec3, Vec3, Vec3) {
     let mut radiance = Vec3::ZERO;
     let mut throughput = Vec3::ONE;
+    let mut out_normal = Vec3::Z;
+    let mut out_albedo = Vec3::ZERO;
 
     for bounce in 0..=max_bounces {
         let Some(hit) = bvh.intersect(&ray, EPS * 4.0, 1e6) else {
-            radiance += throughput.mul_elem(sample_environment(ray.dir, &scene.world));
+            let env = sample_environment(ray.dir, &scene.world);
+            if bounce == 0 {
+                out_normal = -ray.dir;
+                out_albedo = Vec3::new(env.x.min(1.0), env.y.min(1.0), env.z.min(1.0));
+                radiance += throughput.mul_elem(env);
+            } else {
+                radiance += throughput.mul_elem(env.clamp(0.0, 2.5));
+            }
             break;
         };
 
@@ -357,8 +518,29 @@ fn trace_ray(mut ray: Ray, bvh: &Bvh, scene: &Scene, max_bounces: u32, rng: &mut
         let alpha = rough * rough;
         let metal = mat.metallic.clamp(0.0, 1.0);
         let emit = Vec3::from_array(mat.emission) * mat.emission_strength;
+
+        if bounce == 0 {
+            out_normal = hit.normal;
+            // Mark strong emissive surfaces (>1.3) in albedo AOV so denoiser preserves neon crisply!
+            out_albedo = if mat.emission_strength > 0.65 {
+                Vec3::splat(2.0) + albedo.clamp(0.0, 1.0)
+            } else {
+                albedo.clamp(0.0, 1.0)
+            };
+        }
+
         if emit.max_elem() > 0.0 {
-            radiance += throughput.mul_elem(emit);
+            if bounce == 0 {
+                // Full HDR emissive brightness on primary camera hits (glows beautifully with bloom!)
+                radiance += throughput.mul_elem(emit);
+            } else {
+                // Indirect bounce hit on emissive surface: smoothly capped to prevent violent firefly dots!
+                // (Primary soft illumination comes cleanly from EmissiveProxy NEE below!)
+                radiance += throughput.mul_elem((emit * 0.24).clamp(0.0, 1.25));
+            }
+            if mat.transmission < 0.05 && mat.emission_strength > 0.5 {
+                break;
+            }
         }
 
         let n = hit.normal;
@@ -405,7 +587,7 @@ fn trace_ray(mut ray: Ray, bvh: &Bvh, scene: &Scene, max_bounces: u32, rng: &mut
                 LightKind::Point | LightKind::Area => {
                     let j = Vec3::new(rng.f32() - 0.5, rng.f32() - 0.5, rng.f32() - 0.5) * light.radius;
                     let to_l = (light.position + j) - hit.pos;
-                    let d2 = to_l.len_sq().max(0.04);
+                    let d2 = to_l.len_sq().max(0.08);
                     let d = d2.sqrt();
                     (to_l * (1.0 / d), d - 0.02, Vec3::from_array(light.color) * (light.energy / (d2 * 0.35 + 1.0)))
                 }
@@ -417,87 +599,123 @@ fn trace_ray(mut ray: Ray, bvh: &Bvh, scene: &Scene, max_bounces: u32, rng: &mut
             let h = (v + l_dir).normalize();
             let ndh = n.dot(h).max(0.0);
             let fres = schlick_vec(v.dot(h).max(0.0), f0);
-            let spec_d = ggx_d(ndh, alpha);
-            let spec = fres * (spec_d * 0.25 / (ndv * ndl + 0.08));
+            let spec_d = ggx_d(ndh, alpha).min(18.0);
+            let spec = fres * (spec_d * 0.25 / (ndv * ndl + 0.14));
             let diff = albedo * ((1.0 - metal) / PI);
             direct += (diff + spec).mul_elem(li) * ndl;
         }
+
+        // Emissive Soft-Proxy NEE (eliminates neon fireflies with silky real-time glow bounce!)
+        for px in proxies {
+            let j = Vec3::new(rng.f32() - 0.5, rng.f32() - 0.5, rng.f32() - 0.5) * px.radius;
+            let to_l = (px.pos + j) - hit.pos;
+            let d2 = to_l.len_sq().max(0.35);
+            let d = d2.sqrt();
+            if d < 0.08 { continue; }
+            let l_dir = to_l * (1.0 / d);
+            let ndl = n.dot(l_dir);
+            if ndl <= 0.0 { continue; }
+            // Skip shadow test if very close inside own glow ring so rings smoothly illuminate nearby boots!
+            if d > px.radius * 1.15 && bvh.occluded(hit.pos + hit.geom_normal * 0.004, l_dir, (d - px.radius * 0.65).max(0.05)) {
+                continue;
+            }
+            let li = px.color * (px.energy / (d2 * 0.55 + 1.0));
+            let diff = albedo * ((1.0 - metal) / PI);
+            direct += diff.mul_elem(li) * ndl;
+        }
+
         radiance += throughput.mul_elem(direct);
 
         // Indirect bounce selection (Diffuse / Specular / Clearcoat)
-        let f_spec = schlick_vec(ndv, f0).max_elem().clamp(0.08, 0.96);
-        let spec_prob = f_spec.max(metal * 0.85).max(mat.clearcoat * 0.45);
+        let f_spec = schlick_vec(ndv, f0).max_elem().clamp(0.08, 0.94);
+        let spec_prob = f_spec.max(metal * 0.82).max(mat.clearcoat * 0.42);
         let next_dir;
         if rng.f32() < spec_prob {
-            let r_eff = if mat.clearcoat > 0.35 && rng.f32() < 0.4 { 0.05 } else { rough };
+            let r_eff = if mat.clearcoat > 0.35 && rng.f32() < 0.4 { 0.06 } else { rough };
             let refl = ray.dir.reflect(n);
             let cone = cosine_hemisphere(refl, rng);
             next_dir = refl.lerp(cone, (r_eff * r_eff).clamp(0.0, 1.0)).normalize();
             if next_dir.dot(hit.geom_normal) <= 0.0 { break; }
             let tint = if metal > 0.5 { albedo } else { Vec3::ONE };
-            throughput = throughput.mul_elem(tint) * (0.95 / spec_prob.max(0.2));
+            throughput = throughput.mul_elem(tint) * (0.92 / spec_prob.max(0.24));
         } else {
             next_dir = cosine_hemisphere(n, rng);
-            throughput = throughput.mul_elem(albedo) * ((1.0 - metal) / (1.0 - spec_prob).max(0.2));
+            throughput = throughput.mul_elem(albedo) * ((1.0 - metal) / (1.0 - spec_prob).max(0.24));
         }
 
-        // Clamp extreme fireflies for silky-clean convergence
-        throughput = throughput.clamp(0.0, 3.0);
+        // Clamp indirect throughput tightly to eliminate bright speckle amplification
+        throughput = throughput.clamp(0.0, 2.2);
 
         // Russian roulette termination after bounce 2
         if bounce >= 2 {
-            let p = throughput.max_elem().clamp(0.1, 0.95);
+            let p = throughput.max_elem().clamp(0.12, 0.92);
             if rng.f32() > p { break; }
             throughput = throughput * (1.0 / p);
         }
         ray = Ray::new(hit.pos + hit.geom_normal * 0.0025, next_dir);
     }
 
-    // Clamp single-sample NaN/firefly spikes
-    if !radiance.is_finite() { Vec3::ZERO } else { radiance.clamp(0.0, 12.0) }
+    // Final safety clamp against single-sample fireflies/NaNs
+    let final_c = if !radiance.is_finite() { Vec3::ZERO } else { radiance.clamp(0.0, 8.5) };
+    (final_c, out_normal, out_albedo)
 }
 
-/// Render `add_samples` multi-threaded Monte Carlo passes directly into `fb`.
+/// Render `add_samples` multi-threaded Monte Carlo passes directly into `fb` (with AOV guides!).
 pub fn render_samples(fb: &mut FrameBuffer, bvh: &Bvh, scene: &Scene, add_samples: u32) {
     let w = fb.width as usize;
     let h = fb.height as usize;
     let cam = CamBasis::from_scene(scene, fb.width, fb.height);
+    let proxies = collect_emissive_proxies(scene);
     let max_bounces = scene.render.max_bounces;
     let start_sample = fb.samples;
-    let threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 8);
+    // Cap worker threads to 4 to keep stack & commit RAM low on 4 GB laptops
+    let threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 4);
     let rows_per_chunk = (h + threads - 1) / threads;
 
     thread::scope(|scope| {
-        for (ti, chunk) in fb.accum.chunks_mut(rows_per_chunk * w).enumerate() {
+        let accum_chunks = fb.accum.chunks_mut(rows_per_chunk * w);
+        let norm_chunks = fb.normal_aov.chunks_mut(rows_per_chunk * w);
+        let alb_chunks = fb.albedo_aov.chunks_mut(rows_per_chunk * w);
+        for (ti, ((chunk, nchunk), achunk)) in accum_chunks.zip(norm_chunks).zip(alb_chunks).enumerate() {
             let y0 = ti * rows_per_chunk;
             let bvh_ref = bvh;
             let cam_ref = &cam;
+            let px_ref = &proxies;
             scope.spawn(move || {
                 let mut rng = Rng::new(0x9E37_79B9_u64 ^ (ti as u64 + 1) * 7919, (start_sample as u64) + 1);
                 let chunk_rows = chunk.len() / w;
                 for ly in 0..chunk_rows {
                     let y = y0 + ly;
                     for x in 0..w {
+                        let (ox, oy) = pixel_hash(x, y);
                         let mut sum = Vec3::ZERO;
+                        let mut nsum = Vec3::ZERO;
+                        let mut asum = Vec3::ZERO;
                         for s in 0..add_samples {
-                            // Low-discrepancy R2 quasi-random subpixel jitter for cleaner video frames!
+                            // Blue-noise-like decorrelated Cranley-Patterson R2 sequence
                             let n = (start_sample + s) as f32;
                             let jx = if start_sample + s == 0 {
                                 0.5
                             } else {
-                                (0.7548777 * n + rng.f32() * 0.28).fract()
+                                (0.7548777 * n + ox).fract()
                             };
                             let jy = if start_sample + s == 0 {
                                 0.5
                             } else {
-                                (0.5698403 * n + rng.f32() * 0.28).fract()
+                                (0.5698403 * n + oy).fract()
                             };
                             let u = (x as f32 + jx) / w as f32;
                             let v = (y as f32 + jy) / h as f32;
                             let ray = cam_ref.make_ray(u, v, &mut rng);
-                            sum += trace_ray(ray, bvh_ref, scene, max_bounces, &mut rng);
+                            let (c, nr, al) = trace_ray(ray, bvh_ref, scene, px_ref, max_bounces, &mut rng);
+                            sum += c;
+                            nsum += nr;
+                            asum += al;
                         }
-                        chunk[ly * w + x] += sum;
+                        let i = ly * w + x;
+                        chunk[i] += sum;
+                        nchunk[i] += nsum;
+                        achunk[i] += asum;
                     }
                 }
             });
