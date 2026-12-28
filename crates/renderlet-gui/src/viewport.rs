@@ -304,12 +304,17 @@ impl Viewport {
         let up = right.cross(fwd).normalize();
         let rel = p - eye;
         let z = rel.dot(fwd);
-        if z <= 0.1 { return None; }
+        if z <= 0.35 { return None; }
         let x = rel.dot(right);
         let y = rel.dot(up);
         let fov = 36.0_f32.to_radians();
         let f = (rect.height() * 0.5) / (fov * 0.5).tan();
-        Some((Pos2::new(rect.center().x + x / z * f, rect.center().y - y / z * f), z))
+        let sx = rect.center().x + x / z * f;
+        let sy = rect.center().y - y / z * f;
+        if !sx.is_finite() || !sy.is_finite() || (sx - rect.center().x).abs() > rect.width() * 3.0 || (sy - rect.center().y).abs() > rect.height() * 3.0 {
+            return None;
+        }
+        Some((Pos2::new(sx, sy), z))
     }
 
     fn draw_grid(&self, painter: &Painter, rect: Rect) {
@@ -388,10 +393,19 @@ impl Viewport {
         for (_, pts, col, is_sel) in tris {
             if self.shading == ShadingMode::Wireframe {
                 let wc = if is_sel { ACCENT_ORANGE } else { Color32::from_rgb(20, 20, 20) };
-                painter.add(egui::Shape::closed_line(pts.to_vec(), Stroke::new(if is_sel { 1.1 } else { 0.65 }, wc)));
+                let sw = if is_sel { 0.9 } else { 0.55 };
+                painter.line_segment([pts[0], pts[1]], Stroke::new(sw, wc));
+                painter.line_segment([pts[1], pts[2]], Stroke::new(sw, wc));
+                painter.line_segment([pts[2], pts[0]], Stroke::new(sw, wc));
             } else {
-                let outline = if is_sel { Stroke::new(0.65, Color32::from_rgba_unmultiplied(232, 125, 13, 155)) } else { Stroke::NONE };
-                painter.add(egui::Shape::convex_polygon(pts.to_vec(), col, outline));
+                // Stroke::NONE avoids egui's miter spikes on sharp perspective triangles!
+                painter.add(egui::Shape::convex_polygon(pts.to_vec(), col, Stroke::NONE));
+                if is_sel {
+                    let edge = Stroke::new(0.6, Color32::from_rgba_unmultiplied(232, 125, 13, 120));
+                    painter.line_segment([pts[0], pts[1]], edge);
+                    painter.line_segment([pts[1], pts[2]], edge);
+                    painter.line_segment([pts[2], pts[0]], edge);
+                }
             }
         }
     }

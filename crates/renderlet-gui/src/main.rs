@@ -1,6 +1,7 @@
 //! renderlet Studio — Pure-Rust 3D Modeling, Animation & Monte Carlo Path-Tracing Suite
 //! featuring an authentic Blender 4.x dark workspace UI. Runs natively on Windows, Linux & macOS.
 
+mod icons;
 mod theme;
 mod viewport;
 
@@ -198,7 +199,8 @@ impl RenderletApp {
             .frame(egui::Frame::none().fill(BG_DEEP).stroke(egui::Stroke::new(1.0, BORDER)).inner_margin(egui::Margin::symmetric(8.0, 2.0)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.colored_label(ACCENT_ORANGE, egui::RichText::new("◉ renderlet").strong());
+                    icons::brand_dot(ui);
+                    ui.colored_label(ACCENT_ORANGE, egui::RichText::new("renderlet").strong());
                     ui.separator();
                     ui.menu_button("File", |ui| {
                         if ui.button("New: Studio Still Life").clicked() {
@@ -313,22 +315,21 @@ impl RenderletApp {
             .frame(egui::Frame::none().fill(BG_SUB).stroke(egui::Stroke::new(1.0, BORDER)).inner_margin(egui::Margin::symmetric(5.0, 8.0)))
             .show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
-                    for (t, icon, tip) in [
-                        (ActiveTool::Select, "⌖", "Select Box (W)"),
-                        (ActiveTool::Cursor, "⊕", "3D Cursor"),
-                        (ActiveTool::Move, "✥", "Move (G)"),
-                        (ActiveTool::Rotate, "↻", "Rotate (R)"),
-                        (ActiveTool::Scale, "⤢", "Scale (S)"),
-                        (ActiveTool::Transform, "◈", "Transform"),
-                        (ActiveTool::Measure, "📏", "Measure"),
+                    for (t, idx, tip) in [
+                        (ActiveTool::Select, 0u8, "Select Box (W)"),
+                        (ActiveTool::Cursor, 1, "3D Cursor"),
+                        (ActiveTool::Move, 2, "Move (G)"),
+                        (ActiveTool::Rotate, 3, "Rotate (R)"),
+                        (ActiveTool::Scale, 4, "Scale (S)"),
+                        (ActiveTool::Transform, 5, "Transform"),
+                        (ActiveTool::Measure, 6, "Measure"),
                     ] {
-                        let active = self.viewport.tool == t;
-                        if ui.add_sized([30.0, 30.0], egui::Button::new(icon).fill(if active { ACCENT_BLUE } else { egui::Color32::from_rgb(52, 52, 52) })).on_hover_text(tip).clicked() {
+                        if icons::tool_button(ui, idx, self.viewport.tool == t, tip) {
                             self.viewport.tool = t;
                         }
                     }
                     ui.add_space(10.0);
-                    if ui.add_sized([30.0, 30.0], egui::Button::new("+").fill(egui::Color32::from_rgb(58, 58, 58))).on_hover_text("Add Cube").clicked() {
+                    if ui.add_sized([30.0, 28.0], egui::Button::new("+").fill(egui::Color32::from_rgb(58, 58, 58))).on_hover_text("Add Cube").clicked() {
                         let id = self.scene.add_primitive("Cube", PrimitiveKind::Cube, 0);
                         self.selected_id = Some(id);
                         self.mark_dirty();
@@ -339,35 +340,37 @@ impl RenderletApp {
 
     fn draw_right_panels(&mut self, ctx: &egui::Context) {
         egui::SidePanel::right("right_dock")
-            .exact_width(304.0)
+            .exact_width(308.0)
             .frame(egui::Frame::none().fill(BG_PANEL).stroke(egui::Stroke::new(1.0, BORDER)).inner_margin(egui::Margin::same(6.0)))
             .show(ctx, |ui| {
                 // OUTLINER (Top half)
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("Outliner · Scene Collection").strong().color(TEXT_DIM));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("🗑").on_hover_text("Delete Selected (X)").clicked() { self.delete_selected(); }
-                        if ui.small_button("⧉").on_hover_text("Duplicate Selected (Shift+D)").clicked() { self.duplicate_selected(); }
+                        if icons::mini_icon_button(ui, 1, "Delete Selected (X)") { self.delete_selected(); }
+                        if icons::mini_icon_button(ui, 0, "Duplicate Selected (Shift+D)") { self.duplicate_selected(); }
                     });
                 });
                 ui.add(egui::TextEdit::singleline(&mut self.outliner_filter).hint_text("Search objects...").desired_width(f32::INFINITY));
                 egui::Frame::none().fill(BG_SUB).rounding(3.0).inner_margin(4.0).show(ui, |ui| {
-                    egui::ScrollArea::vertical().id_source("outliner_scroll").max_height(140.0).show(ui, |ui| {
+                    egui::ScrollArea::vertical().id_source("outliner_scroll").max_height(145.0).show(ui, |ui| {
                         let mut changed = false;
                         let filter = self.outliner_filter.to_lowercase();
                         for obj in &mut self.scene.objects {
                             if !filter.is_empty() && !obj.name.to_lowercase().contains(&filter) { continue; }
                             let is_sel = self.selected_id == Some(obj.id);
                             ui.horizontal(|ui| {
-                                let eye = if obj.visible { "👁" } else { "·" };
-                                if ui.small_button(eye).clicked() { obj.visible = !obj.visible; changed = true; }
-                                let kf_badge = if obj.keyframes.is_empty() { "" } else { " ◆" };
+                                if icons::eye_button(ui, obj.visible) { obj.visible = !obj.visible; changed = true; }
+                                icons::mesh_badge(ui, if is_sel { ACCENT_ORANGE } else { egui::Color32::from_rgb(155, 210, 155) });
                                 let lbl = egui::SelectableLabel::new(
                                     is_sel,
-                                    egui::RichText::new(format!("△ {}{}", obj.name, kf_badge))
+                                    egui::RichText::new(&obj.name)
                                         .color(if is_sel { ACCENT_ORANGE } else { egui::Color32::from_rgb(225, 225, 225) }),
                                 );
                                 if ui.add(lbl).clicked() { self.selected_id = Some(obj.id); }
+                                if !obj.keyframes.is_empty() {
+                                    icons::diamond(ui, ACCENT_ORANGE);
+                                }
                             });
                         }
                         if changed { self.mark_dirty(); }
@@ -377,28 +380,30 @@ impl RenderletApp {
                 ui.add_space(6.0);
                 ui.separator();
 
-                // PROPERTIES EDITOR (Vertical icon tab strip + editor pane)
+                // PROPERTIES EDITOR (Vertical icon tab strip + vertical editor pane!)
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(30.0);
-                        for (t, icon, tip) in [
-                            (PropTab::Render, "📷", "Render Properties"),
-                            (PropTab::World, "🌐", "World Properties"),
-                            (PropTab::Object, "■", "Object Transform"),
-                            (PropTab::Modifiers, "🔧", "Modifier Stack"),
-                            (PropTab::Material, "◉", "Material (Principled BSDF)"),
-                            (PropTab::Light, "☀", "Lights"),
-                            (PropTab::Camera, "🎥", "Camera & DOF"),
+                        for (t, idx, tip) in [
+                            (PropTab::Render, 0u8, "Render Properties"),
+                            (PropTab::World, 1, "World Properties"),
+                            (PropTab::Object, 2, "Object Transform"),
+                            (PropTab::Modifiers, 3, "Modifier Stack"),
+                            (PropTab::Material, 4, "Material (Principled BSDF)"),
+                            (PropTab::Light, 5, "Lights"),
+                            (PropTab::Camera, 6, "Camera & DOF"),
                         ] {
-                            let active = self.prop_tab == t;
-                            if ui.add_sized([28.0, 26.0], egui::Button::new(icon).fill(if active { ACCENT_BLUE } else { BG_SUB })).on_hover_text(tip).clicked() {
+                            if icons::prop_tab_button(ui, idx, self.prop_tab == t, tip) {
                                 self.prop_tab = t;
                             }
                         }
                     });
                     ui.separator();
-                    egui::ScrollArea::vertical().id_source("props_scroll").show(ui, |ui| {
-                        self.draw_property_body(ui);
+                    ui.vertical(|ui| {
+                        ui.set_width(ui.available_width());
+                        egui::ScrollArea::vertical().id_source("props_scroll").show(ui, |ui| {
+                            self.draw_property_body(ui);
+                        });
                     });
                 });
             });
@@ -560,14 +565,14 @@ impl RenderletApp {
             .frame(egui::Frame::none().fill(BG_SUB).stroke(egui::Stroke::new(1.0, BORDER)).inner_margin(egui::Margin::symmetric(8.0, 4.0)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button(if self.playing { "⏸" } else { "▶" }).on_hover_text("Play/Pause (Space)").clicked() {
+                    if icons::mini_icon_button(ui, if self.playing { 3 } else { 2 }, "Play/Pause (Space)") {
                         self.playing = !self.playing;
                     }
-                    if ui.button("⏮").on_hover_text("Jump to Frame 1").clicked() {
+                    if icons::mini_icon_button(ui, 4, "Jump to Frame 1") {
                         self.scene.evaluate_frame(1);
                         self.mark_dirty();
                     }
-                    if ui.button("◆").on_hover_text("Insert Keyframe (I)").clicked() {
+                    if icons::mini_icon_button(ui, 5, "Insert Keyframe (I)") {
                         self.insert_keyframe();
                     }
                     let mut f = self.scene.frame;
@@ -576,12 +581,12 @@ impl RenderletApp {
                         self.mark_dirty();
                     }
                     ui.label(egui::RichText::new(format!("End {}", self.scene.frame_end)).color(TEXT_DIM).small());
-                    // Show gold keyframe badges for selected object
                     if let Some(id) = self.selected_id {
                         if let Some(obj) = self.scene.objects.iter().find(|o| o.id == id) {
                             if !obj.keyframes.is_empty() {
+                                icons::diamond(ui, ACCENT_ORANGE);
                                 let kfs = obj.keyframes.iter().map(|k| format!("{}", k.frame)).collect::<Vec<_>>().join(", ");
-                                ui.colored_label(ACCENT_ORANGE, egui::RichText::new(format!("◆ Keys: {kfs}")).small());
+                                ui.colored_label(ACCENT_ORANGE, egui::RichText::new(format!("Keys: {kfs}")).small());
                             }
                         }
                     }
@@ -625,14 +630,13 @@ impl RenderletApp {
                         ui.checkbox(&mut self.viewport.show_overlays, "Overlays");
                         ui.checkbox(&mut self.viewport.show_grid, "Grid");
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            for (mode, icon, tip) in [
-                                (ShadingMode::Rendered, "◉", "Rendered (Live Path Trace) [Z]"),
-                                (ShadingMode::Material, "◐", "Material Preview [Z]"),
-                                (ShadingMode::Solid, "●", "Solid Shading [Z]"),
-                                (ShadingMode::Wireframe, "○", "Wireframe [Z]"),
+                            for (mode, idx, tip) in [
+                                (ShadingMode::Rendered, 3u8, "Rendered (Live Path Trace) [Z]"),
+                                (ShadingMode::Material, 2, "Material Preview [Z]"),
+                                (ShadingMode::Solid, 1, "Solid Shading [Z]"),
+                                (ShadingMode::Wireframe, 0, "Wireframe [Z]"),
                             ] {
-                                let active = self.viewport.shading == mode;
-                                if ui.add(egui::Button::new(icon).fill(if active { ACCENT_BLUE } else { BG_SUB })).on_hover_text(tip).clicked() {
+                                if icons::shading_button(ui, idx, self.viewport.shading == mode, tip) {
                                     self.viewport.shading = mode;
                                 }
                             }
