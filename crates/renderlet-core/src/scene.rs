@@ -1,0 +1,305 @@
+//! Scene graph, Principled BSDF materials, physical world skies, lights, cameras & keyframes.
+
+use crate::math::{Mat4, Vec3};
+use crate::mesh::{PrimitiveKind, TriMesh};
+use crate::modifiers::Modifier;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Material {
+    pub name: String,
+    pub base_color: [f32; 3],
+    pub metallic: f32,
+    pub roughness: f32,
+    pub emission: [f32; 3],
+    pub emission_strength: f32,
+    pub transmission: f32, // 0..1 refractive glass
+    pub ior: f32,
+    pub clearcoat: f32,
+    pub checker: bool, // crisp procedural studio checkerboard floor
+    pub checker_color: [f32; 3],
+    pub checker_scale: f32,
+}
+
+impl Default for Material {
+    fn default() -> Self {
+        Self {
+            name: "Principled BSDF".into(),
+            base_color: [0.80, 0.80, 0.82],
+            metallic: 0.0,
+            roughness: 0.45,
+            emission: [0.0, 0.0, 0.0],
+            emission_strength: 0.0,
+            transmission: 0.0,
+            ior: 1.5,
+            clearcoat: 0.0,
+            checker: false,
+            checker_color: [0.18, 0.19, 0.21],
+            checker_scale: 1.0,
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LightKind {
+    Sun,
+    Point,
+    Area,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Light {
+    pub name: String,
+    pub kind: LightKind,
+    pub position: Vec3,
+    pub direction: Vec3,
+    pub color: [f32; 3],
+    pub energy: f32,
+    pub radius: f32, // Soft shadow radius
+    pub visible: bool,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorldPreset {
+    StudioSoftbox,
+    DaylightSky,
+    GoldenHour,
+    NightCity,
+    SolidColor,
+}
+
+impl WorldPreset {
+    pub const ALL: &'static [WorldPreset] = &[
+        Self::StudioSoftbox, Self::DaylightSky, Self::GoldenHour, Self::NightCity, Self::SolidColor,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::StudioSoftbox => "Studio Softbox",
+            Self::DaylightSky => "Nishita Daylight Sky",
+            Self::GoldenHour => "Golden Hour Horizon",
+            Self::NightCity => "Moonlit Night",
+            Self::SolidColor => "Dark Solid",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WorldSettings {
+    pub preset: WorldPreset,
+    pub color: [f32; 3],
+    pub strength: f32,
+    pub sun_elevation_deg: f32,
+    pub sun_azimuth_deg: f32,
+}
+
+impl Default for WorldSettings {
+    fn default() -> Self {
+        Self {
+            preset: WorldPreset::StudioSoftbox,
+            color: [0.06, 0.07, 0.09],
+            strength: 1.0,
+            sun_elevation_deg: 28.0,
+            sun_azimuth_deg: 135.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Camera {
+    pub location: Vec3,
+    pub target: Vec3,
+    pub fov_deg: f32,
+    pub aperture: f32, // Thin-lens DOF (0 = pinhole crisp)
+    pub focus_dist: f32,
+}
+
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            location: Vec3::new(4.8, -5.2, 3.1),
+            target: Vec3::new(0.0, 0.0, 0.7),
+            fov_deg: 38.0,
+            aperture: 0.0,
+            focus_dist: 7.2,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Keyframe {
+    pub frame: u32,
+    pub location: Vec3,
+    pub rotation: Vec3,
+    pub scale: Vec3,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ObjectNode {
+    pub id: u32,
+    pub name: String,
+    pub primitive: Option<PrimitiveKind>,
+    pub custom_mesh: Option<TriMesh>,
+    pub location: Vec3,
+    pub rotation: Vec3, // Euler XYZ deg
+    pub scale: Vec3,
+    pub material_index: usize,
+    pub modifiers: Vec<Modifier>,
+    pub visible: bool,
+    pub smooth: bool,
+    pub keyframes: Vec<Keyframe>,
+}
+
+impl ObjectNode {
+    pub fn from_primitive(id: u32, name: impl Into<String>, kind: PrimitiveKind, mat_idx: usize) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            primitive: Some(kind),
+            custom_mesh: None,
+            location: Vec3::ZERO,
+            rotation: Vec3::ZERO,
+            scale: Vec3::ONE,
+            material_index: mat_idx,
+            modifiers: Vec::new(),
+            visible: true,
+            smooth: matches!(kind, PrimitiveKind::UvSphere | PrimitiveKind::Icosphere | PrimitiveKind::Cylinder | PrimitiveKind::Torus | PrimitiveKind::Vase | PrimitiveKind::Helix),
+            keyframes: Vec::new(),
+        }
+    }
+
+    pub fn eval_local_mesh(&self) -> TriMesh {
+        let mut mesh = if let Some(ref custom) = self.custom_mesh {
+            custom.clone()
+        } else if let Some(kind) = self.primitive {
+            TriMesh::from_primitive(kind)
+        } else {
+            TriMesh::cube(0.5)
+        };
+        if self.smooth {
+            mesh.recompute_normals(true);
+        }
+        for m in &self.modifiers {
+            m.apply(&mut mesh);
+        }
+        mesh
+    }
+
+    pub fn eval_world_mesh(&self) -> TriMesh {
+        let local = self.eval_local_mesh();
+        let mat = Mat4::from_trs(self.location, self.rotation, self.scale);
+        local.transformed(&mat)
+    }
+
+    pub fn apply_frame(&mut self, frame: u32) {
+        if self.keyframes.is_empty() {
+            return;
+        }
+        let mut kfs = self.keyframes.clone();
+        kfs.sort_by_key(|k| k.frame);
+        if frame <= kfs[0].frame {
+            self.location = kfs[0].location;
+            self.rotation = kfs[0].rotation;
+            self.scale = kfs[0].scale;
+            return;
+        }
+        if frame >= kfs.last().unwrap().frame {
+            let k = kfs.last().unwrap();
+            self.location = k.location;
+            self.rotation = k.rotation;
+            self.scale = k.scale;
+            return;
+        }
+        for w in kfs.windows(2) {
+            let (a, b) = (&w[0], &w[1]);
+            if frame >= a.frame && frame <= b.frame {
+                let raw = (frame - a.frame) as f32 / (b.frame - a.frame).max(1) as f32;
+                // Smoothstep ease-in-out
+                let t = raw * raw * (3.0 - 2.0 * raw);
+                self.location = a.location.lerp(b.location, t);
+                self.rotation = a.rotation.lerp(b.rotation, t);
+                self.scale = a.scale.lerp(b.scale, t);
+                return;
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RenderSettings {
+    pub width: u32,
+    pub height: u32,
+    pub samples: u32,
+    pub max_bounces: u32,
+    pub exposure: f32,
+    pub denoise: bool,
+}
+
+impl Default for RenderSettings {
+    fn default() -> Self {
+        Self {
+            width: 800,
+            height: 450,
+            samples: 64,
+            max_bounces: 5,
+            exposure: 1.0,
+            denoise: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Scene {
+    pub name: String,
+    pub objects: Vec<ObjectNode>,
+    pub materials: Vec<Material>,
+    pub lights: Vec<Light>,
+    pub world: WorldSettings,
+    pub camera: Camera,
+    pub render: RenderSettings,
+    pub frame: u32,
+    pub frame_end: u32,
+    pub next_id: u32,
+}
+
+impl Default for Scene {
+    fn default() -> Self {
+        Self {
+            name: "Untitled".into(),
+            objects: Vec::new(),
+            materials: vec![Material::default()],
+            lights: Vec::new(),
+            world: WorldSettings::default(),
+            camera: Camera::default(),
+            render: RenderSettings::default(),
+            frame: 1,
+            frame_end: 120,
+            next_id: 1,
+        }
+    }
+}
+
+impl Scene {
+    pub fn add_primitive(&mut self, name: impl Into<String>, kind: PrimitiveKind, mat_idx: usize) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        let idx = mat_idx.min(self.materials.len().saturating_sub(1));
+        self.objects.push(ObjectNode::from_primitive(id, name, kind, idx));
+        id
+    }
+
+    pub fn add_material(&mut self, mat: Material) -> usize {
+        self.materials.push(mat);
+        self.materials.len() - 1
+    }
+
+    pub fn evaluate_frame(&mut self, frame: u32) {
+        self.frame = frame;
+        for obj in &mut self.objects {
+            obj.apply_frame(frame);
+        }
+    }
+
+    pub fn total_triangles(&self) -> usize {
+        self.objects.iter().filter(|o| o.visible).map(|o| o.eval_local_mesh().tri_count()).sum()
+    }
+}

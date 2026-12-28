@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/renderlet-core",
+    "crates/renderlet-cli",
+    "crates/renderlet-gui",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+authors = ["Arhan-w"]
+repository = "https://github.com/Arhan-w/renderlet"
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
