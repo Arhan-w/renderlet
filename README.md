@@ -1,34 +1,41 @@
-# renderlet v2.0.0 — Pure-Rust 3D Modeling & PBR Path Tracer
+# renderlet v3.0.0 — Pure-Rust 3D Modeling, PBR Path Tracer & Video Studio
 
-**A zero-bloat, ultra-lightweight pure-Rust 3D studio & headless rendering engine inspired by [Sculta](https://github.com/wrong-nebula/sculta), featuring an authentic Blender 4.x dark desktop workspace, live shader sphere previews, bloom, volumetric fog, procedural materials, and real Monte Carlo PBR path tracing.**
+**A zero-bloat, ultra-lightweight pure-Rust 3D studio, animation video renderer & headless path-tracing engine inspired by [Sculta](https://github.com/wrong-nebula/sculta), featuring an authentic Blender 4.x dark desktop workspace.**
 
-![renderlet Studio v2.0 — Neon Cyber Core with Bloom & Volumetric Fog](docs/screenshots/v2-cyber-neon.png)
+| 360° Turntable Video — Neon Cyber Core (H.264 `.mp4` + Bloom + Fog) | Pure-Rust Animated GIF89a — Studio Still Life (Zero FFmpeg Needed!) |
+| :---: | :---: |
+| ![Cyber Turntable](docs/videos/cyber_turntable.gif) | ![Studio Turntable](docs/videos/studio_turntable.gif) |
 
-- **Tiny binary footprint:**
-  - `renderlet.exe` CLI: **`0.70 MB`** (`732,672` bytes stripped release — **~1,300× smaller** than Blender's 953 MB install)
-  - Full bundle (`renderlet` CLI + `renderlet-studio` GUI): **`2.11 MB` ZIP (Windows)** · **`2.97 MB` (Linux)** *(macOS ARM64 & Intel attach automatically when CI finishes)*
-- **Zero-bloat cross-platform GUI:** `renderlet-studio` runs on **`eframe` / OpenGL `glow`** with **100% custom `egui::Painter` vector Blender icons** (zero Electron, zero Chromium, zero missing-glyph boxes, low RAM across **Windows, Linux, and macOS**).
-- **Monte Carlo PBR Path Tracer v2:** Multi-threaded CPU BVH path tracing, `Principled BSDF` (Base Color, Metallic, Roughness, Clearcoat, Beer–Lambert IOR Glass Transmission, Emission), **procedural Marble / Wood / Brushed / Checker textures**, **Bloom/Glare**, **Lens Vignette**, **Volumetric Distance Fog**, thin-lens **DOF**, Nishita daylight / golden hour / moonlit night / studio softbox HDR skies, 2-pass bilateral denoiser, **ACES Filmic tone mapping**, and linear **Radiance `.hdr`** output.
+> *Both 360° turntable animations above were path-traced directly by `renderlet.exe` v3.0.0 (`0.80 MB` CPU binary!). Download the raw H.264 video: [`docs/videos/cyber_turntable.mp4`](docs/videos/cyber_turntable.mp4) (`398 KB`, `640×360 @ 20 fps`).*
+
+- **Tiny binary footprint:** `renderlet.exe` CLI compiles to **`0.80 MB`** (`837,120` bytes stripped release — **~1,100× smaller** than Blender's 953 MB install).
+- **Real Video & Animation Output (like Blender!):**
+  - **H.264 `.mp4` & VP9 `.webm`** streamed directly to `ffmpeg` over raw RGBA stdin pipe (zero temp-frame disk bloat!).
+  - **Built-in Pure-Rust GIF89a** animated encoder (256-color palette, Bayer ordered dithering, LZW — zero external tools required!).
+  - **PNG Image Sequence** (`frame_0001.png`, ...).
+  - **360° Turntable Camera Orbit** + **Temporal Motion Blur** (`Ctrl+F12` in Studio or `renderlet video` on CLI!).
+- **Low-RAM cross-platform GUI:** `eframe` / OpenGL `glow` with **100% custom vector Blender icons** (zero Electron, zero Chromium, zero tofu boxes).
+- **Monte Carlo PBR Path Tracer v3:** Low-discrepancy R2 subpixel jitter, BVH acceleration, `Principled BSDF` (Base Color, Metallic, Roughness, Clearcoat, Beer–Lambert Glass IOR, Emission), procedural **Marble / Wood / Brushed / Checker**, **Bloom/Glare**, **Vignette**, **Volumetric Distance Fog**, thin-lens **DOF**, 2-pass bilateral denoiser, **ACES Filmic tone mapping**, and linear **`.hdr`** output.
 
 ---
 
-## Real `renderlet-studio` v2.0 Desktop Screenshots (Captured on Linux Xvfb in CI)
+## Real `renderlet-studio` v3.0 Desktop Screenshots (Captured on Linux Xvfb in CI)
 
-| Studio Still Life — Live Path Tracer + Shader Sphere Preview | Cornell Prism GI — Color Bleeding + Post-FX Panel |
+| Render & Video Output Panel (`Ctrl+F12` · MP4/GIF/WebM/Seq + FFmpeg Status) | Studio Still Life — Live Path Tracer + Shader Sphere Preview |
 | :---: | :---: |
-| ![Studio Rendered](docs/screenshots/v2-studio-rendered.png) | ![Cornell Prism GI](docs/screenshots/v2-cornell-gi.png) |
+| ![v3 Render Output](docs/screenshots/v3-render-output.png) | ![Studio Rendered](docs/screenshots/v2-studio-rendered.png) |
 
-| Modeling Workspace — Solid Shading, Rotate Rings & `N` Sidebar | Material Preview — Sculpture Gallery, Move Arrows & `N` Sidebar |
+| Cornell Prism GI — Color Bleeding + Post-FX Panel | Modeling Workspace — Solid Shading, Rotate Rings & `N` Sidebar |
 | :---: | :---: |
-| ![Modeling Solid](docs/screenshots/v2-modeling-solid.png) | ![Gallery Material](docs/screenshots/v2-gallery-material.png) |
+| ![Cornell Prism GI](docs/screenshots/v2-cornell-gi.png) | ![Modeling Solid](docs/screenshots/v2-modeling-solid.png) |
 
-| Golden Archway — Wireframe Mode, Scale Gizmo & Camera/DOF Panel | Neon Cyber Core — Bloom + Volumetric Fog World Panel |
+| Material Preview — Sculpture Gallery, Move Arrows & `N` Sidebar | Golden Archway — Wireframe Mode, Scale Gizmo & Camera/DOF Panel |
 | :---: | :---: |
-| ![Archway Wireframe](docs/screenshots/v2-archway-wireframe.png) | ![Cyber Neon](docs/screenshots/v2-cyber-neon.png) |
+| ![Gallery Material](docs/screenshots/v2-gallery-material.png) | ![Archway Wireframe](docs/screenshots/v2-archway-wireframe.png) |
 
 ---
 
-## High-Res CPU Path-Traced Showcase Renders (`renderlet.exe` v2.0 — Zero GPU)
+## High-Res CPU Path-Traced Showcase Renders (`renderlet.exe` — Zero GPU)
 
 | Neon Cyber Core (Bloom + Volumetric Haze + Obsidian Reflections) | Cornell Prism GI (Red/Teal GI + Glass + Diamond) |
 | :---: | :---: |
@@ -42,79 +49,52 @@
 | :---: | :---: |
 | ![Golden Archway Render](docs/renders/golden_archway.png) | ![Script Sculpture Render](docs/renders/script_sculpture.png) |
 
-> *Every studio screenshot above was captured directly from `renderlet-studio` v2.0 running under software OpenGL (`llvmpipe` / Xvfb) in GitHub Actions CI run `52320963527` (0-byte stderr logs). Every showcase render was generated by `renderlet.exe` v2.0 (pure Rust, CPU only).*
-
 ---
 
-## What's New in v2.0.0
-
-### Path Tracer & Core Engine (`renderlet-core`)
-- **Bloom / Glare & Lens Vignette** post-processing pass (zero extra dependencies).
-- **Volumetric Distance Fog** in `WorldSettings` (`fog_density`, `fog_color`).
-- **Beer–Lambert Glass Absorption** for rich refractive color depth in thick glass & diamonds.
-- **4 Procedural Textures:** `Checker`, `Marble Veins`, `Wood Grain`, and `Brushed Metal` (infinite resolution, zero bitmap bloat).
-- **12 Parametric Primitives:** Cube, UV Sphere, Icosphere, Cylinder, Cone, Torus, Plane, Roman Arch, Ceramic Vase, capped Helix Coil, **Gem Diamond**, and **Bevel Ring**.
-- **9 Non-Destructive Modifiers:** Subdivision Surface, Mirror, Array, Displace (3D noise), Twist, **Taper**, **Wave Ripple**, Solidify, Shade Smooth/Flat.
-- **6 Built-in Showcase Presets:** `studio`, `cornell`, `cyber`, `archway`, `gallery`, `cube`.
-- **Analytic Shader Sphere Previewer** (`render_material_preview`) for instant Material tab thumbnails.
-
-### Desktop Studio GUI (`renderlet-studio`)
-- **Live Material Preview Sphere Thumbnail** right inside the `Material` tab with slot switcher & procedural texture pattern dropdown.
-- **Collapsible `N` Item Transform Sidebar** floating inside the 3D viewport (Location, Rotation, Scale, live vertex/triangle counts).
-- **Real Interactive Keyframe Timeline Ruler** with clickable/draggable playhead, frame ticks, and gold keyframe diamond markers.
-- **3D Transform Gizmos** matching each tool: **Move arrowheads**, **Rotate RGB trackball rings**, **Scale box handles**.
-- **Undo / Redo Stack** (`Ctrl+Z` / `Ctrl+Shift+Z`, up to 24 snapshots).
-- **Preset Switcher Dropdown** right in the viewport header bar (`Studio Still Life`, `Cornell Prism GI`, `Neon Cyber Core`, `Golden Archway`, `Sculpture Gallery`, `Default Cube`).
-- **Post-FX & Volumetric Fog Controls** inside Render & World tabs.
-- **Pure-Vector Blender 4.x Icons** across every toolbar, tab, eye toggle, diamond badge, and shading sphere.
-
-#### Keyboard Shortcuts
-| Key | Action |
-| :---: | :--- |
-| `W` / `G` / `R` / `S` | Select / Move / Rotate / Scale tool (with live 3D gizmo) |
-| `Z` | Cycle Viewport Shading (`Wireframe` → `Solid` → `Material` → `Rendered`) |
-| `N` | Toggle floating Item Transform sidebar |
-| `1` / `3` / `7` / `0` | Front / Right / Top / Camera view |
-| `I` | Insert Keyframe at current frame |
-| `Shift+D` / `X` | Duplicate / Delete selected object |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo |
-| `Space` | Play / Pause timeline |
-| `F12` | Final path-traced render to PNG |
-
-### Headless CLI & MCP Server (`renderlet`)
+## CLI & MCP Usage (`renderlet` v3.0.0)
 ```powershell
-# Render Cornell Prism GI or Neon Cyber Core with bloom & fog
-renderlet render --preset cyber --size 960x540 --samples 56 --bloom 0.42 --fog 0.048 --out cyber.png --hdr cyber.hdr
-renderlet render --preset cornell --size 960x540 --samples 64 --out cornell.png
+# Render a 360-degree H.264 MP4 turntable video (streams directly to ffmpeg)
+renderlet video --preset cyber --format mp4 --size 640x360 --fps 20 --frames 36 --samples 16 --turntable 360 --out cyber.mp4
 
-# Evaluate a declarative renderlet-pipe script -> export GLB + render PNG
+# Render a looping Animated GIF using the built-in pure-Rust GIF89a encoder (no ffmpeg needed!)
+renderlet video --preset studio --format gif --size 420x236 --fps 12 --frames 18 --samples 10 --turntable 360 --out studio.gif
+
+# Render with temporal motion blur to PNG image sequence
+renderlet video --preset archway --format png --frames 24 --blur 0.5 --turntable 180 --out frames_dir
+
+# Single high-res path-traced render + linear HDR
+renderlet render --preset cornell --size 960x540 --samples 64 --out cornell.png --hdr cornell.hdr
+
+# Evaluate declarative script -> GLB + PNG | inspect JSON | run MCP stdio server
 renderlet eval examples/sculpture.rletp --out sculpture.glb --render sculpture.png --samples 36
-
-# Export scene directly (.glb / .obj / .stl / .rlet)
-renderlet export --preset gallery --out gallery.glb
-
-# List presets / inspect scene JSON / launch MCP server for AI agents
 renderlet presets
-renderlet inspect cornell
 renderlet mcp
 ```
 
+### Keyboard Shortcuts (`renderlet-studio`)
+| Key | Action |
+| :---: | :--- |
+| `F12` / `Ctrl+F12` | Render Image (PNG) / Render Animation Video (MP4/GIF/WebM/Seq) |
+| `W` / `G` / `R` / `S` | Select / Move arrows / Rotate rings / Scale handles |
+| `Z` | Cycle Shading (`Wireframe` → `Solid` → `Material` → `Rendered`) |
+| `N` | Toggle floating Item Transform sidebar |
+| `1` / `3` / `7` / `0` | Front / Right / Top / Camera view |
+| `I` / `Space` | Insert Keyframe / Play-Pause timeline |
+| `Shift+D` / `X` | Duplicate / Delete selected object |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo |
+
 ---
 
-## Download `v2.0.0` (Windows · Linux · macOS)
-Pre-built release archives (`renderlet` CLI + `renderlet-studio` GUI) from [Releases (`v2.0.0`)](https://github.com/Arhan-w/renderlet/releases/tag/v2.0.0):
-
-| Platform | Archive | Size |
-| :--- | :--- | ---: |
-| Windows x86_64 | `renderlet-windows-x86_64.zip` | `2.11 MB` |
-| Linux x86_64 | `renderlet-linux-x86_64.tar.gz` | `2.97 MB` |
-| Checksums | `SHA256SUMS.txt` | `191 B` |
-| macOS ARM64 / Intel | Attached automatically by non-blocking `build-macos` CI job | — |
-
----
+## Download `v3.0.0` (Windows · Linux · macOS)
+Pre-built release archives (`renderlet` CLI + `renderlet-studio` GUI) from [Releases (`v3.0.0`)](https://github.com/Arhan-w/renderlet/releases/tag/v3.0.0):
+- `renderlet-windows-x86_64.zip`
+- `renderlet-linux-x86_64.tar.gz`
+- `renderlet-macos-arm64.tar.gz` *(attached by `build-macos` CI job)*
+- `renderlet-macos-x86_64.tar.gz` *(attached by `build-macos` CI job)*
+- `SHA256SUMS.txt`
 
 ## Honest Scope Note
-`renderlet` is an independent, ultra-lean pure-Rust 3D studio & path-tracing tool inspired by Blender's workflow and Sculta's architecture. It does **not** yet include full 30-year Blender subsystems such as Grease Pencil, Mantaflow fluid/smoke simulation, Geometry Nodes, UV unwrapping/texture painting, sculpting brushes, armature rigging, or the Video Sequence Editor.
+`renderlet` is an independent, ultra-lean pure-Rust 3D studio, path tracer & animation renderer inspired by Blender's workflow and Sculta's architecture. It does **not** yet include full 30-year Blender subsystems such as Grease Pencil, Mantaflow fluid/smoke simulation, Geometry Nodes, UV unwrapping/texture painting, sculpting brushes, armature rigging, or the Video Sequence Editor.
 
 ## License
 MIT — see [LICENSE-MIT](LICENSE-MIT).

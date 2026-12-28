@@ -9,11 +9,14 @@ mod viewport;
 use eframe::egui;
 use renderlet_core::io;
 use renderlet_core::pathtracer::{render_material_preview, render_scene_rgba};
+use renderlet_core::video::{has_ffmpeg, render_animation, AnimProgress};
 use renderlet_core::{
     preset, Keyframe, Light, LightKind, Modifier, PrimitiveKind, ProceduralTex, Scene, Vec3,
-    WorldPreset,
+    VideoFormat, WorldPreset,
 };
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 use theme::{ACCENT_BLUE, ACCENT_ORANGE, BG_DEEP, BG_PANEL, BG_SUB, BORDER, TEXT_DIM};
 use viewport::{ActiveTool, PivotPoint, ShadingMode, TransformOrientation, Viewport};
 
@@ -66,6 +69,11 @@ struct RenderletApp {
     redo_stack: Vec<Scene>,
     mat_preview_tex: Option<egui::TextureHandle>,
     mat_preview_hash: u64,
+    ffmpeg_ready: bool,
+    anim_rx: Option<mpsc::Receiver<Result<AnimProgress, Result<String, String>>>>,
+    anim_cancel: Arc<AtomicBool>,
+    anim_progress: Option<(u32, u32, f32)>,
+    anim_preview_tex: Option<egui::TextureHandle>,
 }
 
 impl Default for RenderletApp {
@@ -104,13 +112,18 @@ impl Default for RenderletApp {
             outliner_filter: String::new(),
             show_n_panel,
             playing: false,
-            status: "v2.0 Ready · Drag Orbit · Shift+Drag Pan · Scroll Zoom · G/R/S · Z Shading · N Sidebar · Ctrl+Z Undo · F12 Render".into(),
+            status: "v3.0 Ready · Drag Orbit · G/R/S · Z Shading · N Sidebar · Ctrl+Z Undo · F12 Image · Ctrl+F12 Video".into(),
             export_path: "scene_export.glb".into(),
             render_out: "renderlet_render.png".into(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             mat_preview_tex: None,
             mat_preview_hash: 0,
+            ffmpeg_ready: has_ffmpeg(),
+            anim_rx: None,
+            anim_cancel: Arc::new(AtomicBool::new(false)),
+            anim_progress: None,
+            anim_preview_tex: None,
         }
     }
 }
@@ -206,7 +219,7 @@ impl RenderletApp {
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.wants_keyboard_input() { return; }
-        let (k_w, k_g, k_r, k_s, k_z, k_n, k_i, k_space, k_del, k_d_shift, k_undo, k_redo, k_1, k_3, k_7, k_0, k_f12) = ctx.input(|i| (
+        let (k_w, k_g, k_r, k_s, k_z, k_n, k_i, k_space, k_del, k_d_shift, k_undo, k_redo, k_1, k_3, k_7, k_0, k_f12, k_anim) = ctx.input(|i| (
             i.key_pressed(egui::Key::W),
             i.key_pressed(egui::Key::G),
             i.key_pressed(egui::Key::R),
@@ -223,7 +236,8 @@ impl RenderletApp {
             i.key_pressed(egui::Key::Num3),
             i.key_pressed(egui::Key::Num7),
             i.key_pressed(egui::Key::Num0),
-            i.key_pressed(egui::Key::F12),
+            !i.modifiers.ctrl && i.key_pressed(egui::Key::F12),
+            i.modifiers.ctrl && i.key_pressed(egui::Key::F12),
         ));
         if k_w { self.viewport.tool = ActiveTool::Select; }
         if k_g { self.viewport.tool = ActiveTool::Move; }
@@ -245,6 +259,60 @@ impl RenderletApp {
         if k_7 { self.viewport.set_view_top(); }
         if k_0 { self.viewport.sync_from_scene_camera(&self.scene); }
         if k_f12 { self.do_final_render(false); }
+        if k_anim { self.start_animation_render(); }
+    }
+
+    fn start_animation_render(&mut self) {
+        if self.anim_rx.is_some() { return; }
+        self.viewport.sync_camera_to_scene(&mut self.scene);
+        let scene_clone = self.scene.clone();
+        let out_path = std::path::PathBuf::from(&self.scene.video.output_path);
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.anim_cancel = cancel.clone();
+        let (tx, rx) = mpsc::channel();
+        self.anim_rx = Some(rx);
+        self.anim_progress = Some((0, scene_clone.video.frame_end.saturating_sub(scene_clone.video.frame_start) + 1, 0.0));
+        self.status = format!("Rendering animation -> {}...", out_path.display());
+        std::thread::spawn(move || {
+            let res = render_animation(&scene_clone, &out_path, &cancel, |prog| {
+                let _ = tx.send(Ok(prog));
+            });
+            let _ = tx.send(Err(res));
+        });
+    }
+
+    fn poll_animation_render(&mut self, ctx: &egui::Context) {
+        let mut finished = false;
+        if let Some(rx) = &self.anim_rx {
+            while let Ok(msg) = rx.try_recv() {
+                match msg {
+                    Ok(p) => {
+                        self.anim_progress = Some((p.frame_idx, p.total_frames, p.elapsed_s));
+                        if let Some(rgba) = p.last_rgba {
+                            let w = (self.scene.render.width.max(64) & !1) as usize;
+                            let h = (self.scene.render.height.max(64) & !1) as usize;
+                            if rgba.len() == w * h * 4 {
+                                let img = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
+                                match &mut self.anim_preview_tex {
+                                    Some(t) => t.set(img, egui::TextureOptions::LINEAR),
+                                    None => self.anim_preview_tex = Some(ctx.load_texture("anim_prev", img, egui::TextureOptions::LINEAR)),
+                                }
+                            }
+                        }
+                        self.status = format!("Video render: frame {}/{} ({:.1}s)", p.frame_idx, p.total_frames, p.elapsed_s);
+                    }
+                    Err(done) => {
+                        self.status = match done { Ok(m) => m, Err(e) => format!("Video error: {e}") };
+                        finished = true;
+                    }
+                }
+            }
+            ctx.request_repaint();
+        }
+        if finished {
+            self.anim_rx = None;
+            self.anim_progress = None;
+        }
     }
 
     fn do_final_render(&mut self, save_hdr: bool) {
@@ -351,6 +419,8 @@ impl RenderletApp {
                     ui.menu_button("Render", |ui| {
                         if ui.button("Render Image (F12)").clicked() { self.do_final_render(false); ui.close_menu(); }
                         if ui.button("Render Image + Linear HDR").clicked() { self.do_final_render(true); ui.close_menu(); }
+                        ui.separator();
+                        if ui.button("Render Animation Video (Ctrl+F12)").clicked() { self.start_animation_render(); ui.close_menu(); }
                     });
                     ui.separator();
                     for (tab, lbl) in [
@@ -373,7 +443,7 @@ impl RenderletApp {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new("v2.0.0 · Pure Rust Path Tracer").color(TEXT_DIM).small());
+                        ui.label(egui::RichText::new("v3.0.0 · Pure Rust Path Tracer + Video").color(TEXT_DIM).small());
                     });
                 });
             });
@@ -508,7 +578,7 @@ impl RenderletApp {
         let mut dirty = false;
         match self.prop_tab {
             PropTab::Render => {
-                ui.strong("Render Engine · Path Tracer v2");
+                ui.strong("Render Engine · Path Tracer v3");
                 ui.horizontal(|ui| { ui.label("Width"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.width).range(160..=3840)).changed(); });
                 ui.horizontal(|ui| { ui.label("Height"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.height).range(120..=2160)).changed(); });
                 ui.horizontal(|ui| { ui.label("Samples"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.samples).range(1..=512)).changed(); });
@@ -524,6 +594,49 @@ impl RenderletApp {
                     if ui.button("Render PNG").clicked() { self.do_final_render(false); }
                     if ui.button("PNG + HDR").clicked() { self.do_final_render(true); }
                 });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.strong("Output · Video / Animation");
+                    ui.colored_label(
+                        if self.ffmpeg_ready { egui::Color32::from_rgb(120, 220, 130) } else { ACCENT_ORANGE },
+                        egui::RichText::new(if self.ffmpeg_ready { "FFmpeg Ready" } else { "GIF/PNG Only" }).small(),
+                    );
+                });
+                egui::ComboBox::from_id_source("video_fmt_cb")
+                    .selected_text(self.scene.video.format.label())
+                    .show_ui(ui, |ui| {
+                        for &fmt in VideoFormat::ALL {
+                            if ui.selectable_value(&mut self.scene.video.format, fmt, fmt.label()).changed() {
+                                if !fmt.ext().is_empty() {
+                                    self.scene.video.output_path = format!("renderlet_anim.{}", fmt.ext());
+                                } else {
+                                    self.scene.video.output_path = "render_frames".into();
+                                }
+                            }
+                        }
+                    });
+                ui.horizontal(|ui| {
+                    ui.label("FPS");
+                    ui.add(egui::DragValue::new(&mut self.scene.video.fps).range(1..=60));
+                    ui.label("Start");
+                    ui.add(egui::DragValue::new(&mut self.scene.video.frame_start).range(1..=500));
+                    ui.label("End");
+                    ui.add(egui::DragValue::new(&mut self.scene.video.frame_end).range(1..=500));
+                });
+                ui.add(egui::Slider::new(&mut self.scene.video.turntable_deg, 0.0..=360.0).text("Turntable °"));
+                ui.add(egui::Slider::new(&mut self.scene.video.shutter_blur, 0.0..=1.0).text("Motion Blur"));
+                ui.text_edit_singleline(&mut self.scene.video.output_path);
+                if let Some((done, tot, elapsed)) = self.anim_progress {
+                    let frac = done as f32 / tot.max(1) as f32;
+                    ui.add(egui::ProgressBar::new(frac).text(format!("Frame {done}/{tot} · {elapsed:.1}s")));
+                    if ui.button("Cancel Render").clicked() {
+                        self.anim_cancel.store(true, Ordering::Relaxed);
+                    }
+                } else {
+                    if ui.add(egui::Button::new("Render Video (Ctrl+F12)").fill(ACCENT_BLUE)).clicked() {
+                        self.start_animation_render();
+                    }
+                }
             }
             PropTab::World => {
                 ui.strong("World · Physical Sky & Studio");
@@ -892,6 +1005,7 @@ impl RenderletApp {
 
 impl eframe::App for RenderletApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_animation_render(ctx);
         self.handle_shortcuts(ctx);
         if self.playing {
             let next = if self.scene.frame >= self.scene.frame_end { 1 } else { self.scene.frame + 1 };
@@ -910,7 +1024,7 @@ impl eframe::App for RenderletApp {
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("renderlet Studio v2.0.0 — Pure-Rust 3D & Path Tracer")
+            .with_title("renderlet Studio v3.0.0 — Pure-Rust 3D, Path Tracer & Video Studio")
             .with_inner_size([1280.0, 760.0])
             .with_min_inner_size([860.0, 520.0]),
         renderer: eframe::Renderer::Glow,

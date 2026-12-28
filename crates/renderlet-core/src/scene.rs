@@ -291,6 +291,62 @@ impl Default for RenderSettings {
     }
 }
 
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VideoFormat {
+    #[default]
+    Mp4,
+    Gif,
+    PngSequence,
+    Webm,
+}
+
+impl VideoFormat {
+    pub const ALL: &'static [VideoFormat] = &[
+        Self::Mp4, Self::Gif, Self::PngSequence, Self::Webm,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mp4 => "MP4 Video (H.264)",
+            Self::Gif => "Animated GIF (Built-in)",
+            Self::PngSequence => "PNG Image Sequence",
+            Self::Webm => "WebM Video (VP9)",
+        }
+    }
+    pub fn ext(self) -> &'static str {
+        match self {
+            Self::Mp4 => "mp4",
+            Self::Gif => "gif",
+            Self::PngSequence => "",
+            Self::Webm => "webm",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VideoSettings {
+    pub format: VideoFormat,
+    pub fps: u32,
+    pub frame_start: u32,
+    pub frame_end: u32,
+    pub turntable_deg: f32,
+    pub shutter_blur: f32,
+    pub output_path: String,
+}
+
+impl Default for VideoSettings {
+    fn default() -> Self {
+        Self {
+            format: VideoFormat::Mp4,
+            fps: 24,
+            frame_start: 1,
+            frame_end: 48,
+            turntable_deg: 360.0,
+            shutter_blur: 0.0,
+            output_path: "renderlet_anim.mp4".into(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Scene {
     pub name: String,
@@ -300,6 +356,8 @@ pub struct Scene {
     pub world: WorldSettings,
     pub camera: Camera,
     pub render: RenderSettings,
+    #[serde(default)]
+    pub video: VideoSettings,
     pub frame: u32,
     pub frame_end: u32,
     pub next_id: u32,
@@ -315,6 +373,7 @@ impl Default for Scene {
             world: WorldSettings::default(),
             camera: Camera::default(),
             render: RenderSettings::default(),
+            video: VideoSettings::default(),
             frame: 1,
             frame_end: 120,
             next_id: 1,

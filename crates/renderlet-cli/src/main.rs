@@ -4,10 +4,12 @@ use renderlet_core::io;
 use renderlet_core::pathtracer::render_scene_rgba;
 use renderlet_core::preset;
 use renderlet_core::script;
-use renderlet_core::Scene;
+use renderlet_core::video;
+use renderlet_core::{Scene, VideoFormat};
 use std::env;
 use std::io::{BufRead, Write};
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 fn main() {
@@ -17,8 +19,9 @@ fn main() {
         return;
     }
     let res = match args[0].as_str() {
-        "version" | "--version" | "-V" => { println!("renderlet 2.0.0"); Ok(()) }
+        "version" | "--version" | "-V" => { println!("renderlet 3.0.0"); Ok(()) }
         "render" => cmd_render(&args[1..]),
+        "video" | "anim" | "render-anim" => cmd_video(&args[1..]),
         "eval" => cmd_eval(&args[1..]),
         "export" => cmd_export(&args[1..]),
         "inspect" => cmd_inspect(&args[1..]),
@@ -34,10 +37,11 @@ fn main() {
 
 fn print_help() {
     println!(
-        "renderlet 2.0.0 — Pure-Rust 3D modeling & Monte Carlo PBR path tracer
+        "renderlet 3.0.0 — Pure-Rust 3D modeling, Monte Carlo PBR path tracer & video renderer
 
 USAGE:
   renderlet render [--preset studio|cornell|cyber|archway|gallery|cube | --scene file.rlet] [--size WxH] [--samples N] [--bloom F] [--exposure F] [--fog F] [--out out.png] [--hdr out.hdr]
+  renderlet video  [--preset ... | --scene file.rlet] [--format mp4|gif|png|webm] [--size WxH] [--samples N] [--fps N] [--start N] [--frames N] [--turntable DEG] [--blur F] [--out out.mp4|out.gif|frames_dir]
   renderlet eval   <script.rletp> [--out scene.glb|scene.obj|scene.stl] [--render out.png] [--size WxH] [--samples N]
   renderlet export [--preset studio|cornell|cyber|archway|gallery|cube | --scene file.rlet] --out file.(glb|obj|stl|rlet)
   renderlet inspect <file.rlet|preset>
@@ -94,6 +98,48 @@ fn cmd_render(args: &[String]) -> Result<(), String> {
         "OK rendered {}x{} @ {} spp ({} tris) in {:.2}ms -> {}",
         w, h, samples, scene.total_triangles(), t0.elapsed().as_secs_f64() * 1000.0, out_png
     );
+    Ok(())
+}
+
+fn cmd_video(args: &[String]) -> Result<(), String> {
+    let mut scene = load_preset_or_scene(args)?;
+    let (w, h) = parse_size(flag_val(args, "--size"), 640, 360);
+    scene.render.width = w;
+    scene.render.height = h;
+    if let Some(s) = flag_val(args, "--samples").and_then(|s| s.parse().ok()) { scene.render.samples = s; } else { scene.render.samples = 20; }
+    if let Some(b) = flag_val(args, "--bloom").and_then(|s| s.parse().ok()) { scene.render.bloom = b; }
+    if let Some(e) = flag_val(args, "--exposure").and_then(|s| s.parse().ok()) { scene.render.exposure = e; }
+    if let Some(f) = flag_val(args, "--fog").and_then(|s| s.parse().ok()) { scene.world.fog_density = f; }
+    if let Some(fps) = flag_val(args, "--fps").and_then(|s| s.parse().ok()) { scene.video.fps = fps; }
+    let start = flag_val(args, "--start").and_then(|s| s.parse().ok()).unwrap_or(1u32);
+    let frames = flag_val(args, "--frames").and_then(|s| s.parse().ok()).unwrap_or(36u32);
+    scene.video.frame_start = start;
+    scene.video.frame_end = start + frames.saturating_sub(1);
+    if let Some(tt) = flag_val(args, "--turntable").and_then(|s| s.parse().ok()) { scene.video.turntable_deg = tt; }
+    if let Some(bl) = flag_val(args, "--blur").and_then(|s| s.parse().ok()) { scene.video.shutter_blur = bl; }
+    let fmt = match flag_val(args, "--format").as_deref().unwrap_or("mp4").to_lowercase().as_str() {
+        "gif" => VideoFormat::Gif,
+        "png" | "seq" | "sequence" => VideoFormat::PngSequence,
+        "webm" => VideoFormat::Webm,
+        _ => VideoFormat::Mp4,
+    };
+    scene.video.format = fmt;
+    let default_out = match fmt {
+        VideoFormat::Mp4 => "renderlet_anim.mp4",
+        VideoFormat::Gif => "renderlet_anim.gif",
+        VideoFormat::Webm => "renderlet_anim.webm",
+        VideoFormat::PngSequence => "render_frames",
+    };
+    let out = flag_val(args, "--out").unwrap_or_else(|| default_out.into());
+    scene.video.output_path = out.clone();
+    let cancel = AtomicBool::new(false);
+    let summary = video::render_animation(&scene, Path::new(&out), &cancel, |p| {
+        let pct = (p.frame_idx as f32 / p.total_frames.max(1) as f32) * 100.0;
+        eprint!("\r  frame {}/{} ({:.0}%) · {:.1}s", p.frame_idx, p.total_frames, pct, p.elapsed_s);
+        let _ = std::io::stderr().flush();
+    })?;
+    eprintln!();
+    println!("OK {summary}");
     Ok(())
 }
 
@@ -174,13 +220,14 @@ fn cmd_mcp() -> Result<(), String> {
         let result = match method {
             "initialize" => serde_json::json!({
                 "protocolVersion": "2024-11-05",
-                "serverInfo": { "name": "renderlet", "version": "2.0.0" },
+                "serverInfo": { "name": "renderlet", "version": "3.0.0" },
                 "capabilities": { "tools": {} }
             }),
             "tools/list" => serde_json::json!({
                 "tools": [
                     { "name": "eval_pipe", "description": "Evaluate renderlet-pipe scene script", "inputSchema": { "type": "object", "properties": { "code": { "type": "string" } }, "required": ["code"] } },
                     { "name": "render_png", "description": "Path-trace active scene to PNG", "inputSchema": { "type": "object", "properties": { "out": { "type": "string" }, "width": { "type": "integer" }, "height": { "type": "integer" }, "samples": { "type": "integer" } }, "required": ["out"] } },
+                    { "name": "render_animation", "description": "Render active scene animation to MP4, GIF, WebM, or PNG sequence", "inputSchema": { "type": "object", "properties": { "out": { "type": "string" }, "format": { "type": "string" }, "frames": { "type": "integer" }, "fps": { "type": "integer" }, "turntable_deg": { "type": "number" }, "samples": { "type": "integer" } }, "required": ["out"] } },
                     { "name": "export_mesh", "description": "Export active scene to .glb/.obj/.stl/.rlet", "inputSchema": { "type": "object", "properties": { "out": { "type": "string" } }, "required": ["out"] } }
                 ]
             }),
@@ -206,6 +253,26 @@ fn cmd_mcp() -> Result<(), String> {
                         let (_, rgba) = render_scene_rgba(&active_scene, w, h, spp);
                         let _ = io::save_png(Path::new(out), w, h, &rgba);
                         serde_json::json!({"content":[{"type":"text","text":format!("OK rendered {w}x{h}@{spp} -> {out}")}]})
+                    }
+                    "render_animation" => {
+                        let mut s = active_scene.clone();
+                        let out = a["out"].as_str().unwrap_or("mcp_anim.gif");
+                        s.video.format = match a["format"].as_str().unwrap_or("gif") {
+                            "mp4" => VideoFormat::Mp4,
+                            "webm" => VideoFormat::Webm,
+                            "png" => VideoFormat::PngSequence,
+                            _ => VideoFormat::Gif,
+                        };
+                        s.video.frame_start = 1;
+                        s.video.frame_end = a["frames"].as_u64().unwrap_or(16) as u32;
+                        s.video.fps = a["fps"].as_u64().unwrap_or(16) as u32;
+                        s.video.turntable_deg = a["turntable_deg"].as_f64().unwrap_or(360.0) as f32;
+                        s.render.samples = a["samples"].as_u64().unwrap_or(12) as u32;
+                        let cancel = AtomicBool::new(false);
+                        match video::render_animation(&s, Path::new(out), &cancel, |_| {}) {
+                            Ok(msg) => serde_json::json!({"content":[{"type":"text","text":msg}]}),
+                            Err(e) => serde_json::json!({"isError":true,"content":[{"type":"text","text":e}]}),
+                        }
                     }
                     "export_mesh" => {
                         let out = a["out"].as_str().unwrap_or("mcp_out.glb");

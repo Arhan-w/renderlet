@@ -60,7 +60,7 @@ pub fn load_scene_json(path: &Path) -> Result<Scene, String> {
 /// Export evaluated scene to Wavefront `.obj`.
 pub fn export_obj(path: &Path, scene: &Scene) -> Result<(), String> {
     let mut f = BufWriter::new(File::create(path).map_err(|e| e.to_string())?);
-    writeln!(f, "# Exported by renderlet v1.0.0").map_err(|e| e.to_string())?;
+    writeln!(f, "# Exported by renderlet v3.0.0").map_err(|e| e.to_string())?;
     let mut v_off = 1usize;
     for obj in &scene.objects {
         if !obj.visible { continue; }
@@ -122,7 +122,7 @@ pub fn export_stl(path: &Path, scene: &Scene) -> Result<(), String> {
     }
     let mut f = BufWriter::new(File::create(path).map_err(|e| e.to_string())?);
     let mut header = [0u8; 80];
-    let tag = b"renderlet v1.0.0 binary STL";
+    let tag = b"renderlet v3.0.0 binary STL";
     header[..tag.len()].copy_from_slice(tag);
     f.write_all(&header).map_err(|e| e.to_string())?;
     f.write_all(&(tris.len() as u32).to_le_bytes()).map_err(|e| e.to_string())?;
@@ -250,7 +250,7 @@ pub fn export_glb(path: &Path, scene: &Scene) -> Result<(), String> {
     while bin.len() % 4 != 0 { bin.push(0); }
     let root_nodes: Vec<usize> = (0..nodes_json.len()).collect();
     let gltf = serde_json::json!({
-        "asset": {"version": "2.0", "generator": "renderlet v1.0.0"},
+        "asset": {"version": "2.0", "generator": "renderlet v3.0.0"},
         "scene": 0,
         "scenes": [{"nodes": root_nodes}],
         "nodes": nodes_json,

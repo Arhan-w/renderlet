@@ -444,8 +444,18 @@ pub fn render_samples(fb: &mut FrameBuffer, bvh: &Bvh, scene: &Scene, add_sample
                     for x in 0..w {
                         let mut sum = Vec3::ZERO;
                         for s in 0..add_samples {
-                            let jx = if start_sample + s == 0 { 0.5 } else { rng.f32() };
-                            let jy = if start_sample + s == 0 { 0.5 } else { rng.f32() };
+                            // Low-discrepancy R2 quasi-random subpixel jitter for cleaner video frames!
+                            let n = (start_sample + s) as f32;
+                            let jx = if start_sample + s == 0 {
+                                0.5
+                            } else {
+                                (0.7548777 * n + rng.f32() * 0.28).fract()
+                            };
+                            let jy = if start_sample + s == 0 {
+                                0.5
+                            } else {
+                                (0.5698403 * n + rng.f32() * 0.28).fract()
+                            };
                             let u = (x as f32 + jx) / w as f32;
                             let v = (y as f32 + jy) / h as f32;
                             let ray = cam_ref.make_ray(u, v, &mut rng);
