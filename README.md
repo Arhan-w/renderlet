@@ -1,4 +1,4 @@
-# renderlet v3.0.0 — Pure-Rust 3D Modeling, PBR Path Tracer & Video Studio
+# renderlet v3.1.0 — Pure-Rust 3D Modeling, PBR Path Tracer, Video Studio & AI MCP Server
 
 **A zero-bloat, ultra-lightweight pure-Rust 3D studio, animation video renderer & headless path-tracing engine inspired by [Sculta](https://github.com/wrong-nebula/sculta), featuring an authentic Blender 4.x dark desktop workspace.**
 
@@ -85,7 +85,24 @@ renderlet mcp
 
 ---
 
-## Download `v3.0.0` (Windows · Linux · macOS)
+## Use with AI Agents (MCP Server · `schema` · `--json` · Skill)
+Plug `renderlet` straight into **Antigravity, Claude Code, Claude Desktop, Cursor, or Codex** via the built-in **14-tool JSON-RPC 2.0 MCP server** (`renderlet mcp`), machine-readable `--json` CLI output, full tool schema (`renderlet schema`), and ready-to-install skill ([`skills/renderlet/SKILL.md`](skills/renderlet/SKILL.md)):
+
+```json
+{
+  "mcpServers": {
+    "renderlet": {
+      "command": "renderlet",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+See full copy-paste configs & all 14 tool specs in [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md).
+
+---
+
+## Download `v3.1.0` (Windows · Linux · macOS)
 Pre-built release archives (`renderlet` CLI + `renderlet-studio` GUI) from [Releases (`v3.0.0`)](https://github.com/Arhan-w/renderlet/releases/tag/v3.0.0):
 - `renderlet-windows-x86_64.zip`
 - `renderlet-linux-x86_64.tar.gz`
