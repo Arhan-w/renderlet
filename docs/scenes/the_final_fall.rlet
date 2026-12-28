@@ -1,0 +1,3046 @@
+{
+  "name": "The Final Fall",
+  "objects": [
+    {
+      "id": 1,
+      "name": "CathedralFloor",
+      "primitive": "Plane",
+      "custom_mesh": null,
+      "location": [
+        0,
+        2.0,
+        0.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        4.5,
+        5.5,
+        1.0
+      ],
+      "material_index": 1,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 2,
+      "name": "Pillar_0_-2",
+      "primitive": "Cylinder",
+      "custom_mesh": null,
+      "location": [
+        -2.55,
+        0.6,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.68,
+        0.68,
+        2.7520000000000002
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 3,
+      "name": "Base_0_-2",
+      "primitive": "Cube",
+      "custom_mesh": null,
+      "location": [
+        -2.55,
+        0.6,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.58,
+        0.58,
+        0.28
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 4,
+      "name": "Pillar_0_2",
+      "primitive": "Cylinder",
+      "custom_mesh": null,
+      "location": [
+        2.55,
+        0.6,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.68,
+        0.68,
+        2.7520000000000002
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 5,
+      "name": "Base_0_2",
+      "primitive": "Cube",
+      "custom_mesh": null,
+      "location": [
+        2.55,
+        0.6,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.58,
+        0.58,
+        0.28
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 6,
+      "name": "Pillar_1_-2",
+      "primitive": "Cylinder",
+      "custom_mesh": null,
+      "location": [
+        -2.55,
+        3.6,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.68,
+        0.68,
+        2.7520000000000002
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 7,
+      "name": "Base_1_-2",
+      "primitive": "Cube",
+      "custom_mesh": null,
+      "location": [
+        -2.55,
+        3.6,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.58,
+        0.58,
+        0.28
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 8,
+      "name": "Pillar_1_2",
+      "primitive": "Cylinder",
+      "custom_mesh": null,
+      "location": [
+        2.55,
+        3.6,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.68,
+        0.68,
+        2.7520000000000002
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 9,
+      "name": "Base_1_2",
+      "primitive": "Cube",
+      "custom_mesh": null,
+      "location": [
+        2.55,
+        3.6,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.58,
+        0.58,
+        0.28
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 10,
+      "name": "Arch_1",
+      "primitive": "Arch",
+      "custom_mesh": null,
+      "location": [
+        0,
+        3.6,
+        2.65
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        3.15,
+        1.65,
+        2.85
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 11,
+      "name": "Pillar_2_-2",
+      "primitive": "Cylinder",
+      "custom_mesh": null,
+      "location": [
+        -2.55,
+        6.6,
+        1.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.68,
+        0.68,
+        3.268
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 12,
+      "name": "Base_2_-2",
+      "primitive": "Cube",
+      "custom_mesh": null,
+      "location": [
+        -2.55,
+        6.6,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.58,
+        0.58,
+        0.28
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 13,
+      "name": "Pillar_2_2",
+      "primitive": "Cylinder",
+      "custom_mesh": null,
+      "location": [
+        2.55,
+        6.6,
+        1.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.68,
+        0.68,
+        3.268
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 14,
+      "name": "Base_2_2",
+      "primitive": "Cube",
+      "custom_mesh": null,
+      "location": [
+        2.55,
+        6.6,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.58,
+        0.58,
+        0.28
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 15,
+      "name": "Arch_2",
+      "primitive": "Arch",
+      "custom_mesh": null,
+      "location": [
+        0,
+        6.6,
+        3.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        3.15,
+        1.65,
+        2.85
+      ],
+      "material_index": 0,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 16,
+      "name": "EclipseVoidCore",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        0.0,
+        9.0,
+        4.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.62,
+        2.62,
+        2.62
+      ],
+      "material_index": 4,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 17,
+      "name": "EclipseCorona",
+      "primitive": "Ring",
+      "custom_mesh": null,
+      "location": [
+        0.0,
+        8.95,
+        4.05
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        2.68,
+        2.68,
+        2.68
+      ],
+      "material_index": 5,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            0.0,
+            8.95,
+            4.05
+          ],
+          "rotation": [
+            90,
+            0,
+            0
+          ],
+          "scale": [
+            2.66,
+            2.66,
+            2.66
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            0.0,
+            8.95,
+            4.05
+          ],
+          "rotation": [
+            90,
+            0,
+            10
+          ],
+          "scale": [
+            2.74,
+            2.74,
+            2.74
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            0.0,
+            8.95,
+            4.05
+          ],
+          "rotation": [
+            90,
+            0,
+            0
+          ],
+          "scale": [
+            2.66,
+            2.66,
+            2.66
+          ]
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "AshMound",
+      "primitive": "Icosphere",
+      "custom_mesh": null,
+      "location": [
+        0.0,
+        0.55,
+        -0.18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.42,
+        1.42,
+        0.56
+      ],
+      "material_index": 7,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 19,
+      "name": "BonfireBlade",
+      "primitive": "Cube",
+      "custom_mesh": null,
+      "location": [
+        0.0,
+        0.55,
+        1.25
+      ],
+      "rotation": [
+        8.0,
+        -6.0,
+        14.0
+      ],
+      "scale": [
+        0.075,
+        0.022,
+        1.22
+      ],
+      "material_index": 2,
+      "modifiers": [
+        {
+          "Twist": {
+            "angle_deg": 42.0
+          }
+        },
+        {
+          "Taper": {
+            "amount": 0.42
+          }
+        }
+      ],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 20,
+      "name": "BonfireGuard",
+      "primitive": "Cube",
+      "custom_mesh": null,
+      "location": [
+        0.08,
+        0.45,
+        1.62
+      ],
+      "rotation": [
+        8.0,
+        -6.0,
+        14.0
+      ],
+      "scale": [
+        0.34,
+        0.045,
+        0.045
+      ],
+      "material_index": 3,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 21,
+      "name": "BonfireHilt",
+      "primitive": "Cylinder",
+      "custom_mesh": null,
+      "location": [
+        0.12,
+        0.4,
+        1.88
+      ],
+      "rotation": [
+        8.0,
+        -6.0,
+        14.0
+      ],
+      "scale": [
+        0.07,
+        0.07,
+        0.42
+      ],
+      "material_index": 7,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 22,
+      "name": "BonfirePommel",
+      "primitive": "Diamond",
+      "custom_mesh": null,
+      "location": [
+        0.16,
+        0.35,
+        2.15
+      ],
+      "rotation": [
+        8.0,
+        -6.0,
+        14.0
+      ],
+      "scale": [
+        0.12,
+        0.12,
+        0.12
+      ],
+      "material_index": 3,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 23,
+      "name": "EmberCore1",
+      "primitive": "Diamond",
+      "custom_mesh": null,
+      "location": [
+        -0.06,
+        0.46,
+        0.42
+      ],
+      "rotation": [
+        0,
+        0,
+        15
+      ],
+      "scale": [
+        0.34,
+        0.34,
+        0.56
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": false,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            -0.04,
+            0.46,
+            0.42
+          ],
+          "rotation": [
+            0,
+            0,
+            15
+          ],
+          "scale": [
+            0.34,
+            0.34,
+            0.56
+          ]
+        },
+        {
+          "frame": 10,
+          "location": [
+            -0.02,
+            0.48,
+            0.56
+          ],
+          "rotation": [
+            6,
+            0,
+            105
+          ],
+          "scale": [
+            0.4,
+            0.4,
+            0.68
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            -0.06,
+            0.44,
+            0.38
+          ],
+          "rotation": [
+            -4,
+            0,
+            195
+          ],
+          "scale": [
+            0.3,
+            0.3,
+            0.5
+          ]
+        },
+        {
+          "frame": 28,
+          "location": [
+            -0.02,
+            0.47,
+            0.54
+          ],
+          "rotation": [
+            5,
+            0,
+            285
+          ],
+          "scale": [
+            0.38,
+            0.38,
+            0.66
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            -0.04,
+            0.46,
+            0.42
+          ],
+          "rotation": [
+            0,
+            0,
+            375
+          ],
+          "scale": [
+            0.34,
+            0.34,
+            0.56
+          ]
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "KnightTorso",
+      "primitive": "Cube",
+      "custom_mesh": null,
+      "location": [
+        -1.45,
+        0.55,
+        0.48
+      ],
+      "rotation": [
+        18.0,
+        6.0,
+        -34.0
+      ],
+      "scale": [
+        0.22,
+        0.18,
+        0.38
+      ],
+      "material_index": 8,
+      "modifiers": [
+        {
+          "Taper": {
+            "amount": 0.22
+          }
+        }
+      ],
+      "visible": true,
+      "smooth": false,
+      "keyframes": []
+    },
+    {
+      "id": 25,
+      "name": "KnightHelm",
+      "primitive": "Icosphere",
+      "custom_mesh": null,
+      "location": [
+        -1.36,
+        0.62,
+        0.94
+      ],
+      "rotation": [
+        16.0,
+        0.0,
+        -28.0
+      ],
+      "scale": [
+        0.22,
+        0.22,
+        0.25
+      ],
+      "material_index": 2,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 26,
+      "name": "KnightShoulderL",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        -1.64,
+        0.46,
+        0.72
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.22,
+        0.22,
+        0.2
+      ],
+      "material_index": 2,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 27,
+      "name": "KnightShoulderR",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        -1.24,
+        0.66,
+        0.72
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.22,
+        0.22,
+        0.2
+      ],
+      "material_index": 2,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": []
+    },
+    {
+      "id": 28,
+      "name": "Ember_0",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        0.8923315101304556,
+        -1.3249247134413316,
+        0.878827693678166
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.06666826220905253,
+        0.06666826220905253,
+        0.06666826220905253
+      ],
+      "material_index": 5,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            0.8923315101304556,
+            -1.3249247134413316,
+            0.878827693678166
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.06666826220905253,
+            0.06666826220905253,
+            0.06666826220905253
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            0.9718462794707657,
+            -1.3249247134413316,
+            1.435075210382342
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.07666850154041041,
+            0.07666850154041041,
+            0.07666850154041041
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            1.0513610488110758,
+            -1.3249247134413316,
+            1.991322727086518
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.026667304883621012,
+            0.026667304883621012,
+            0.026667304883621012
+          ]
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Ember_1",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        2.509949233311011,
+        -0.8914281715940869,
+        1.2680928221659664
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.04440143291655495,
+        0.04440143291655495,
+        0.04440143291655495
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            2.509949233311011,
+            -0.8914281715940869,
+            1.2680928221659664
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.04440143291655495,
+            0.04440143291655495,
+            0.04440143291655495
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            2.5123591129575242,
+            -0.8914281715940869,
+            1.6889508757726155
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.05106164785403819,
+            0.05106164785403819,
+            0.05106164785403819
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            2.5147689926040373,
+            -0.8914281715940869,
+            2.109808929379265
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.01776057316662198,
+            0.01776057316662198,
+            0.01776057316662198
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Ember_2",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        -3.030169794023273,
+        -0.10813644519346055,
+        1.8721937601157363
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.044478946747749964,
+        0.044478946747749964,
+        0.044478946747749964
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            -3.030169794023273,
+            -0.10813644519346055,
+            1.8721937601157363
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.044478946747749964,
+            0.044478946747749964,
+            0.044478946747749964
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            -2.990000236279114,
+            -0.10813644519346055,
+            2.653652796537988
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.051150788759912455,
+            0.051150788759912455,
+            0.051150788759912455
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            -2.949830678534955,
+            -0.10813644519346055,
+            3.43511183296024
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.017791578699099985,
+            0.017791578699099985,
+            0.017791578699099985
+          ]
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Ember_3",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        1.9803549227380906,
+        -1.4545086822535729,
+        2.2854210173569407
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.04963077221027365,
+        0.04963077221027365,
+        0.04963077221027365
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            1.9803549227380906,
+            -1.4545086822535729,
+            2.2854210173569407
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.04963077221027365,
+            0.04963077221027365,
+            0.04963077221027365
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            1.8253206976533922,
+            -1.4545086822535729,
+            3.174118593848699
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.057075388041814695,
+            0.057075388041814695,
+            0.057075388041814695
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            1.670286472568694,
+            -1.4545086822535729,
+            4.062816170340458
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.019852308884109462,
+            0.019852308884109462,
+            0.019852308884109462
+          ]
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Ember_4",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        2.9261636621233995,
+        0.8561618157883872,
+        0.3957764849573919
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.07144225775294077,
+        0.07144225775294077,
+        0.07144225775294077
+      ],
+      "material_index": 5,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            2.9261636621233995,
+            0.8561618157883872,
+            0.3957764849573919
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.07144225775294077,
+            0.07144225775294077,
+            0.07144225775294077
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            2.9728403762385005,
+            0.8561618157883872,
+            0.8634779487408167
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.08215859641588188,
+            0.08215859641588188,
+            0.08215859641588188
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            3.0195170903536015,
+            0.8561618157883872,
+            1.3311794125242415
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.02857690310117631,
+            0.02857690310117631,
+            0.02857690310117631
+          ]
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Ember_5",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        1.9656209489560332,
+        3.6081225068567253,
+        1.5710044423549567
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.051276978219959204,
+        0.051276978219959204,
+        0.051276978219959204
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            1.9656209489560332,
+            3.6081225068567253,
+            1.5710044423549567
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.051276978219959204,
+            0.051276978219959204,
+            0.051276978219959204
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            1.9890392330289854,
+            3.6081225068567253,
+            2.6521854771405162
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.05896852495295308,
+            0.05896852495295308,
+            0.05896852495295308
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            2.0124575171019377,
+            3.6081225068567253,
+            3.733366511926076
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.020510791287983682,
+            0.020510791287983682,
+            0.020510791287983682
+          ]
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Ember_6",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        2.1081898512191675,
+        2.829638266549722,
+        2.4335232858235596
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.0652965889572417,
+        0.0652965889572417,
+        0.0652965889572417
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            2.1081898512191675,
+            2.829638266549722,
+            2.4335232858235596
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.0652965889572417,
+            0.0652965889572417,
+            0.0652965889572417
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            1.9038108238642155,
+            2.829638266549722,
+            3.237669787503293
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.07509107730082795,
+            0.07509107730082795,
+            0.07509107730082795
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            1.6994317965092636,
+            2.829638266549722,
+            4.041816289183027
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.026118635582896683,
+            0.026118635582896683,
+            0.026118635582896683
+          ]
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Ember_7",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        -1.7414510358301003,
+        0.5257157452147503,
+        0.36144873884761286
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.039343061464618356,
+        0.039343061464618356,
+        0.039343061464618356
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            -1.7414510358301003,
+            0.5257157452147503,
+            0.36144873884761286
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.039343061464618356,
+            0.039343061464618356,
+            0.039343061464618356
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            -1.8413629144305588,
+            0.5257157452147503,
+            0.924402359300334
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.045244520684311104,
+            0.045244520684311104,
+            0.045244520684311104
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            -1.9412747930310175,
+            0.5257157452147503,
+            1.4873559797530551
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.015737224585847344,
+            0.015737224585847344,
+            0.015737224585847344
+          ]
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "name": "Ember_8",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        0.8683804432921614,
+        1.0538252527905896,
+        1.130979562859739
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.04648004634811188,
+        0.04648004634811188,
+        0.04648004634811188
+      ],
+      "material_index": 5,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            0.8683804432921614,
+            1.0538252527905896,
+            1.130979562859739
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.04648004634811188,
+            0.04648004634811188,
+            0.04648004634811188
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            1.0648750077627835,
+            1.0538252527905896,
+            1.6776344843997806
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.05345205330032866,
+            0.05345205330032866,
+            0.05345205330032866
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            1.261369572233406,
+            1.0538252527905896,
+            2.224289405939822
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.01859201853924475,
+            0.01859201853924475,
+            0.01859201853924475
+          ]
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "name": "Ember_9",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        0.9474264655781983,
+        2.763917039668917,
+        0.603517417724957
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.04202630723176293,
+        0.04202630723176293,
+        0.04202630723176293
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            0.9474264655781983,
+            2.763917039668917,
+            0.603517417724957
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.04202630723176293,
+            0.04202630723176293,
+            0.04202630723176293
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            0.8931814143691398,
+            2.763917039668917,
+            1.5139061762902015
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.04833025331652736,
+            0.04833025331652736,
+            0.04833025331652736
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            0.8389363631600812,
+            2.763917039668917,
+            2.424294934855446
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.01681052289270517,
+            0.01681052289270517,
+            0.01681052289270517
+          ]
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "name": "Ember_10",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        3.1329494440742094,
+        2.97999831897865,
+        1.6259168210028123
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.07124263256816181,
+        0.07124263256816181,
+        0.07124263256816181
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            3.1329494440742094,
+            2.97999831897865,
+            1.6259168210028123
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.07124263256816181,
+            0.07124263256816181,
+            0.07124263256816181
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            3.2571494042700198,
+            2.97999831897865,
+            2.505146796695725
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.08192902745338608,
+            0.08192902745338608,
+            0.08192902745338608
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            3.3813493644658297,
+            2.97999831897865,
+            3.384376772388637
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.028497053027264727,
+            0.028497053027264727,
+            0.028497053027264727
+          ]
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "name": "Ember_11",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        -1.734092339429732,
+        -1.2752982926717356,
+        0.9859505773565671
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.04407226227421204,
+        0.04407226227421204,
+        0.04407226227421204
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            -1.734092339429732,
+            -1.2752982926717356,
+            0.9859505773565671
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.04407226227421204,
+            0.04407226227421204,
+            0.04407226227421204
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            -1.5347829679789575,
+            -1.2752982926717356,
+            1.5733691905395588
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.05068310161534385,
+            0.05068310161534385,
+            0.05068310161534385
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            -1.335473596528183,
+            -1.2752982926717356,
+            2.1607878037225507
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.017628904909684818,
+            0.017628904909684818,
+            0.017628904909684818
+          ]
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "name": "Ember_12",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        2.4087528094250805,
+        0.7027451655893455,
+        1.886912463031432
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.07432554635884336,
+        0.07432554635884336,
+        0.07432554635884336
+      ],
+      "material_index": 5,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            2.4087528094250805,
+            0.7027451655893455,
+            1.886912463031432
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.07432554635884336,
+            0.07432554635884336,
+            0.07432554635884336
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            2.39023614308941,
+            0.7027451655893455,
+            2.5638547937738974
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.08547437831266987,
+            0.08547437831266987,
+            0.08547437831266987
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            2.3717194767537393,
+            0.7027451655893455,
+            3.2407971245163623
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.029730218543537346,
+            0.029730218543537346,
+            0.029730218543537346
+          ]
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "name": "Ember_13",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        -1.5047669344124643,
+        0.22639255385788415,
+        1.6376255555323496
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.060137197579612243,
+        0.060137197579612243,
+        0.060137197579612243
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            -1.5047669344124643,
+            0.22639255385788415,
+            1.6376255555323496
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.060137197579612243,
+            0.060137197579612243,
+            0.060137197579612243
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            -1.3257466367913497,
+            0.22639255385788415,
+            2.2215446814984046
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.06915777721655407,
+            0.06915777721655407,
+            0.06915777721655407
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            -1.1467263391702351,
+            0.22639255385788415,
+            2.8054638074644593
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.0240548790318449,
+            0.0240548790318449,
+            0.0240548790318449
+          ]
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "name": "Ember_14",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        -0.6438367671014573,
+        0.035245314100983194,
+        2.793474657212042
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.03890910472347314,
+        0.03890910472347314,
+        0.03890910472347314
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            -0.6438367671014573,
+            0.035245314100983194,
+            2.793474657212042
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.03890910472347314,
+            0.03890910472347314,
+            0.03890910472347314
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            -0.8476343981603267,
+            0.035245314100983194,
+            3.5501430627855672
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.04474547043199411,
+            0.04474547043199411,
+            0.04474547043199411
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            -1.051432029219196,
+            0.035245314100983194,
+            4.306811468359093
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.015563641889389258,
+            0.015563641889389258,
+            0.015563641889389258
+          ]
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "name": "Ember_15",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        -2.4982455657557816,
+        2.8921222919216305,
+        2.2490103155618546
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.03773169136453416,
+        0.03773169136453416,
+        0.03773169136453416
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            -2.4982455657557816,
+            2.8921222919216305,
+            2.2490103155618546
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.03773169136453416,
+            0.03773169136453416,
+            0.03773169136453416
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            -2.55151688682784,
+            2.8921222919216305,
+            2.9445222923216336
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.04339144506921428,
+            0.04339144506921428,
+            0.04339144506921428
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            -2.6047882078998983,
+            2.8921222919216305,
+            3.6400342690814123
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.015092676545813664,
+            0.015092676545813664,
+            0.015092676545813664
+          ]
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "name": "Ember_16",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        3.1751768335366197,
+        2.203800415693959,
+        2.723357700676088
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.03549368394354125,
+        0.03549368394354125,
+        0.03549368394354125
+      ],
+      "material_index": 5,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            3.1751768335366197,
+            2.203800415693959,
+            2.723357700676088
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.03549368394354125,
+            0.03549368394354125,
+            0.03549368394354125
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            3.2745016522487074,
+            2.203800415693959,
+            3.7259034922402368
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.04081773653507243,
+            0.04081773653507243,
+            0.04081773653507243
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            3.373826470960795,
+            2.203800415693959,
+            4.728449283804386
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.0141974735774165,
+            0.0141974735774165,
+            0.0141974735774165
+          ]
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "name": "Ember_17",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        1.1629463617700786,
+        2.258792312861566,
+        0.8570867533742383
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.03979674346462269,
+        0.03979674346462269,
+        0.03979674346462269
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            1.1629463617700786,
+            2.258792312861566,
+            0.8570867533742383
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.03979674346462269,
+            0.03979674346462269,
+            0.03979674346462269
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            1.1335907245711758,
+            2.258792312861566,
+            1.705760012380104
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.04576625498431609,
+            0.04576625498431609,
+            0.04576625498431609
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            1.104235087372273,
+            2.258792312861566,
+            2.5544332713859697
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.015918697385849077,
+            0.015918697385849077,
+            0.015918697385849077
+          ]
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "name": "Ember_18",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        -0.29616827949307867,
+        5.176711492647561,
+        2.471010292002214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05652520286116283,
+        0.05652520286116283,
+        0.05652520286116283
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            -0.29616827949307867,
+            5.176711492647561,
+            2.471010292002214
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.05652520286116283,
+            0.05652520286116283,
+            0.05652520286116283
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            -0.44077493325451955,
+            5.176711492647561,
+            3.055382627527978
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.06500398329033726,
+            0.06500398329033726,
+            0.06500398329033726
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            -0.5853815870159604,
+            5.176711492647561,
+            3.639754963053741
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.022610081144465135,
+            0.022610081144465135,
+            0.022610081144465135
+          ]
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "name": "Ember_19",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        2.6408181718068517,
+        4.593629988857368,
+        0.9408786973388772
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.06118571909184141,
+        0.06118571909184141,
+        0.06118571909184141
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            2.6408181718068517,
+            4.593629988857368,
+            0.9408786973388772
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.06118571909184141,
+            0.06118571909184141,
+            0.06118571909184141
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            2.4845958426541874,
+            4.593629988857368,
+            1.7881433437450807
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.07036357695561761,
+            0.07036357695561761,
+            0.07036357695561761
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            2.328373513501523,
+            4.593629988857368,
+            2.6354079901512844
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.024474287636736564,
+            0.024474287636736564,
+            0.024474287636736564
+          ]
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "name": "Ember_20",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        1.680069120480968,
+        2.27565321083738,
+        2.213360168370979
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.03502459153350158,
+        0.03502459153350158,
+        0.03502459153350158
+      ],
+      "material_index": 5,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            1.680069120480968,
+            2.27565321083738,
+            2.213360168370979
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.03502459153350158,
+            0.03502459153350158,
+            0.03502459153350158
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            1.6009393461330708,
+            2.27565321083738,
+            2.9846077389076036
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.04027828026352681,
+            0.04027828026352681,
+            0.04027828026352681
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            1.5218095717851736,
+            2.27565321083738,
+            3.755855309444228
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.014009836613400632,
+            0.014009836613400632,
+            0.014009836613400632
+          ]
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "name": "Ember_21",
+      "primitive": "UvSphere",
+      "custom_mesh": null,
+      "location": [
+        -3.0753488487306733,
+        5.00369031385232,
+        2.478612976231438
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.048223107392314446,
+        0.048223107392314446,
+        0.048223107392314446
+      ],
+      "material_index": 6,
+      "modifiers": [],
+      "visible": true,
+      "smooth": true,
+      "keyframes": [
+        {
+          "frame": 1,
+          "location": [
+            -3.0753488487306733,
+            5.00369031385232,
+            2.478612976231438
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.048223107392314446,
+            0.048223107392314446,
+            0.048223107392314446
+          ]
+        },
+        {
+          "frame": 19,
+          "location": [
+            -3.2742825238082887,
+            5.00369031385232,
+            3.4607788467842635
+          ],
+          "rotation": [
+            0,
+            0,
+            180
+          ],
+          "scale": [
+            0.05545657350116161,
+            0.05545657350116161,
+            0.05545657350116161
+          ]
+        },
+        {
+          "frame": 36,
+          "location": [
+            -3.4732161988859045,
+            5.00369031385232,
+            4.442944717337089
+          ],
+          "rotation": [
+            0,
+            0,
+            360
+          ],
+          "scale": [
+            0.01928924295692578,
+            0.01928924295692578,
+            0.01928924295692578
+          ]
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "WeatheredBasalt",
+      "base_color": [
+        0.16,
+        0.165,
+        0.19
+      ],
+      "metallic": 0.0,
+      "roughness": 0.72,
+      "emission": [
+        0,
+        0,
+        0
+      ],
+      "emission_strength": 0.0,
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "checker": false,
+      "checker_color": [
+        0.04,
+        0.04,
+        0.045
+      ],
+      "checker_scale": 1.4,
+      "procedural": "Marble"
+    },
+    {
+      "name": "WetAshFloor",
+      "base_color": [
+        0.11,
+        0.11,
+        0.125
+      ],
+      "metallic": 0.18,
+      "roughness": 0.22,
+      "emission": [
+        0,
+        0,
+        0
+      ],
+      "emission_strength": 0.0,
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.75,
+      "checker": false,
+      "checker_color": [
+        0.03,
+        0.03,
+        0.036
+      ],
+      "checker_scale": 0.9,
+      "procedural": "Marble"
+    },
+    {
+      "name": "ForgedIron",
+      "base_color": [
+        0.28,
+        0.27,
+        0.29
+      ],
+      "metallic": 1.0,
+      "roughness": 0.32,
+      "emission": [
+        0,
+        0,
+        0
+      ],
+      "emission_strength": 0.0,
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "checker": false,
+      "checker_color": [
+        0.04,
+        0.04,
+        0.05
+      ],
+      "checker_scale": 2.2,
+      "procedural": "Brushed"
+    },
+    {
+      "name": "TarnishedBrass",
+      "base_color": [
+        0.68,
+        0.46,
+        0.2
+      ],
+      "metallic": 1.0,
+      "roughness": 0.26,
+      "emission": [
+        0,
+        0,
+        0
+      ],
+      "emission_strength": 0.0,
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "checker": false,
+      "checker_color": [
+        0.04,
+        0.04,
+        0.05
+      ],
+      "checker_scale": 1.0,
+      "procedural": "None"
+    },
+    {
+      "name": "EclipseVoid",
+      "base_color": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "metallic": 0.0,
+      "roughness": 1.0,
+      "emission": [
+        0,
+        0,
+        0
+      ],
+      "emission_strength": 0.0,
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "checker": false,
+      "checker_color": [
+        0.04,
+        0.04,
+        0.05
+      ],
+      "checker_scale": 1.0,
+      "procedural": "None"
+    },
+    {
+      "name": "EclipseCorona",
+      "base_color": [
+        1.0,
+        0.36,
+        0.08
+      ],
+      "metallic": 0.0,
+      "roughness": 0.2,
+      "emission": [
+        1.0,
+        0.28,
+        0.05
+      ],
+      "emission_strength": 9.5,
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "checker": false,
+      "checker_color": [
+        0.04,
+        0.04,
+        0.05
+      ],
+      "checker_scale": 1.0,
+      "procedural": "None"
+    },
+    {
+      "name": "BonfireEmber",
+      "base_color": [
+        1.0,
+        0.56,
+        0.14
+      ],
+      "metallic": 0.0,
+      "roughness": 0.2,
+      "emission": [
+        1.0,
+        0.4,
+        0.08
+      ],
+      "emission_strength": 7.2,
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "checker": false,
+      "checker_color": [
+        0.04,
+        0.04,
+        0.05
+      ],
+      "checker_scale": 1.0,
+      "procedural": "None"
+    },
+    {
+      "name": "AshMound",
+      "base_color": [
+        0.09,
+        0.085,
+        0.082
+      ],
+      "metallic": 0.0,
+      "roughness": 0.92,
+      "emission": [
+        0,
+        0,
+        0
+      ],
+      "emission_strength": 0.0,
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "checker": false,
+      "checker_color": [
+        0.04,
+        0.04,
+        0.05
+      ],
+      "checker_scale": 1.0,
+      "procedural": "None"
+    },
+    {
+      "name": "AshenSteel",
+      "base_color": [
+        0.065,
+        0.07,
+        0.082
+      ],
+      "metallic": 0.45,
+      "roughness": 0.62,
+      "emission": [
+        0,
+        0,
+        0
+      ],
+      "emission_strength": 0.0,
+      "transmission": 0.0,
+      "ior": 1.5,
+      "clearcoat": 0.0,
+      "checker": false,
+      "checker_color": [
+        0.04,
+        0.04,
+        0.05
+      ],
+      "checker_scale": 1.0,
+      "procedural": "None"
+    }
+  ],
+  "lights": [
+    {
+      "name": "BonfireGlow",
+      "kind": "Point",
+      "position": [
+        0.0,
+        0.25,
+        0.78
+      ],
+      "direction": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        1.0,
+        0.42,
+        0.1
+      ],
+      "energy": 30.0,
+      "radius": 0.55,
+      "visible": true
+    },
+    {
+      "name": "EclipseRim",
+      "kind": "Point",
+      "position": [
+        0.0,
+        5.2,
+        4.35
+      ],
+      "direction": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        1.0,
+        0.34,
+        0.08
+      ],
+      "energy": 44.0,
+      "radius": 1.8,
+      "visible": true
+    },
+    {
+      "name": "ColdMoonRim",
+      "kind": "Point",
+      "position": [
+        -4.4,
+        -2.6,
+        4.2
+      ],
+      "direction": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        0.42,
+        0.64,
+        1.0
+      ],
+      "energy": 22.0,
+      "radius": 2.4,
+      "visible": true
+    },
+    {
+      "name": "MistBack",
+      "kind": "Point",
+      "position": [
+        4.0,
+        2.2,
+        3.8
+      ],
+      "direction": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        0.34,
+        0.48,
+        0.76
+      ],
+      "energy": 14.0,
+      "radius": 2.8,
+      "visible": true
+    }
+  ],
+  "world": {
+    "preset": "SolidColor",
+    "color": [
+      0.024,
+      0.032,
+      0.052
+    ],
+    "strength": 1.0,
+    "sun_elevation_deg": 12.0,
+    "sun_azimuth_deg": 90.0,
+    "fog_density": 0.036,
+    "fog_color": [
+      0.036,
+      0.042,
+      0.062
+    ]
+  },
+  "camera": {
+    "location": [
+      1.55,
+      -5.65,
+      1.52
+    ],
+    "target": [
+      0.0,
+      1.0,
+      1.82
+    ],
+    "fov_deg": 43.0,
+    "aperture": 0.018,
+    "focus_dist": 6.2
+  },
+  "render": {
+    "width": 640,
+    "height": 360,
+    "samples": 24,
+    "max_bounces": 5,
+    "exposure": 0.86,
+    "denoise": true,
+    "bloom": 0.58,
+    "vignette": 0.38,
+    "tonemap": "AgX",
+    "contrast": 1.14,
+    "saturation": 1.12,
+    "temperature": 0.08,
+    "grain": 0.03
+  },
+  "video": {
+    "format": "Mp4",
+    "fps": 18,
+    "frame_start": 1,
+    "frame_end": 36,
+    "turntable_deg": 28.0,
+    "shutter_blur": 0.0,
+    "output_path": "docs/videos/the_final_fall.mp4"
+  },
+  "frame": 1,
+  "frame_end": 48,
+  "next_id": 50
+}

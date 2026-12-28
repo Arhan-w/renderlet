@@ -2,6 +2,11 @@
 
 **An ultra-lightweight, zero-bloat pure-Rust 3D modeling, sculpting, shader-node, physics, animation video, and Monte Carlo PBR path-tracing suite inspired by [Sculta](https://github.com/wrong-nebula/sculta) — with an authentic Blender 4.x dark workspace.**
 
+### Featured Cinematic Animation: *"The Final Fall"* (Dark Fantasy · `AgX` + Bloom + Volumetric Fog)
+![The Final Fall — Dark Fantasy Path-Traced Animation](docs/videos/the_final_fall.gif)
+
+> *100% path-traced on CPU by **`renderlet.exe` v4.0.0 (`0.86 MB`)** — 49 objects, `37,878` triangles, 30 frames, rising embers, flickering bonfire sword, ruined Gothic colonnade, burning eclipse & wet basalt reflections. Download the H.264 video: [`docs/videos/the_final_fall.mp4`](docs/videos/the_final_fall.mp4) (`460 KB`, `640×360 @ 16 fps`) · Editable scene: [`docs/scenes/the_final_fall.rlet`](docs/scenes/the_final_fall.rlet).*
+
 ![renderlet v4.0 — Live Path-Traced Viewport + Blender Shader Node Editor](docs/screenshots/v4-shading-nodes.png)
 
 | 360° Turntable Video — Neon Cyber Core (H.264 `.mp4` + Bloom + Fog) | Pure-Rust Animated GIF89a — Studio Still Life (Zero FFmpeg Needed!) |
