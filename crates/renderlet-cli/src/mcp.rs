@@ -227,7 +227,7 @@ pub fn run_mcp() -> Result<(), String> {
             "initialize" => (
                 json!({
                     "protocolVersion": "2024-11-05",
-                    "serverInfo": { "name": "renderlet", "version": "3.1.0" },
+                    "serverInfo": { "name": "renderlet", "version": "4.0.0" },
                     "capabilities": { "tools": {}, "resources": {} }
                 }),
                 false,

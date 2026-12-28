@@ -4,7 +4,7 @@
 
 use crate::bvh::Bvh;
 use crate::math::{noise3, Ray, Rng, Vec3, EPS, PI, TAU};
-use crate::scene::{LightKind, Material, ProceduralTex, Scene, WorldPreset, WorldSettings};
+use crate::scene::{LightKind, Material, ProceduralTex, RenderSettings, Scene, ToneMap, WorldPreset, WorldSettings};
 use std::thread;
 
 #[derive(Clone)]
@@ -35,12 +35,17 @@ impl FrameBuffer {
     }
 
     pub fn to_rgba_u8_graded(&self, exposure: f32, denoise: bool, bloom: f32, vignette: f32) -> Vec<u8> {
+        let rs = RenderSettings { exposure, denoise, bloom, vignette, ..Default::default() };
+        self.to_rgba_u8_composited(&rs)
+    }
+
+    pub fn to_rgba_u8_composited(&self, rs: &RenderSettings) -> Vec<u8> {
         let w = self.width as usize;
         let h = self.height as usize;
-        let inv = if self.samples > 0 { exposure / self.samples as f32 } else { 0.0 };
+        let inv = if self.samples > 0 { rs.exposure / self.samples as f32 } else { 0.0 };
         let mut lin: Vec<Vec3> = self.accum.iter().map(|&c| c * inv).collect();
 
-        if denoise && self.samples >= 2 && w > 2 && h > 2 {
+        if rs.denoise && self.samples >= 2 && w > 2 && h > 2 {
             // Two-pass luminance-weighted edge-preserving bilateral denoiser
             let lum = |c: Vec3| c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722;
             for _ in 0..2 {
@@ -68,7 +73,7 @@ impl FrameBuffer {
         }
 
         // Separable box-blurred highlight Bloom / Glare pass (zero deps, cinema look!)
-        if bloom > 0.005 && w > 8 && h > 8 {
+        if rs.bloom > 0.005 && w > 8 && h > 8 {
             let threshold = 1.05;
             let mut glow: Vec<Vec3> = lin.iter().map(|&c| {
                 let l = c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722;
@@ -104,7 +109,7 @@ impl FrameBuffer {
                 }
             }
             for i in 0..lin.len() {
-                lin[i] += glow[i] * bloom;
+                lin[i] += glow[i] * rs.bloom;
             }
         }
 
@@ -112,17 +117,48 @@ impl FrameBuffer {
         let cx = w as f32 * 0.5;
         let cy = h as f32 * 0.5;
         let inv_r = 1.0 / (cx * cx + cy * cy).sqrt().max(1.0);
+        let temp_r = (1.0 + rs.temperature * 0.22).clamp(0.7, 1.35);
+        let temp_b = (1.0 - rs.temperature * 0.22).clamp(0.7, 1.35);
+        let mut grain_rng = Rng::new(0x51A7_C0DE, self.samples as u64 + 17);
+
         for y in 0..h {
             for x in 0..w {
                 let mut c = lin[y * w + x];
-                if vignette > 0.005 {
+                // White balance temperature
+                if rs.temperature.abs() > 0.005 {
+                    c = Vec3::new(c.x * temp_r, c.y, c.z * temp_b);
+                }
+                if rs.vignette > 0.005 {
                     let dx = x as f32 - cx;
                     let dy = y as f32 - cy;
                     let d = (dx * dx + dy * dy).sqrt() * inv_r;
-                    let fall = (1.0 - vignette * (d * d)).clamp(0.38, 1.0);
+                    let fall = (1.0 - rs.vignette * (d * d)).clamp(0.38, 1.0);
                     c = c * fall;
                 }
-                let srgb = c.aces_filmic().to_srgb_u8();
+                // View Transform (AgX / ACES / Reinhard)
+                let mut mapped = match rs.tonemap {
+                    ToneMap::AgX => agx_tonemap(c),
+                    ToneMap::Aces => c.aces_filmic(),
+                    ToneMap::Reinhard => Vec3::new(c.x / (1.0 + c.x), c.y / (1.0 + c.y), c.z / (1.0 + c.z)),
+                };
+                // Compositor Contrast & Saturation
+                if (rs.contrast - 1.0).abs() > 0.005 {
+                    mapped = Vec3::new(
+                        ((mapped.x - 0.5) * rs.contrast + 0.5).clamp(0.0, 1.0),
+                        ((mapped.y - 0.5) * rs.contrast + 0.5).clamp(0.0, 1.0),
+                        ((mapped.z - 0.5) * rs.contrast + 0.5).clamp(0.0, 1.0),
+                    );
+                }
+                if (rs.saturation - 1.0).abs() > 0.005 {
+                    let l = mapped.x * 0.2126 + mapped.y * 0.7152 + mapped.z * 0.0722;
+                    let gray = Vec3::splat(l);
+                    mapped = gray.lerp(mapped, rs.saturation).clamp(0.0, 1.0);
+                }
+                if rs.grain > 0.002 {
+                    let g = (grain_rng.f32() - 0.5) * rs.grain * 0.14;
+                    mapped = (mapped + Vec3::splat(g)).clamp(0.0, 1.0);
+                }
+                let srgb = mapped.to_srgb_u8();
                 out.extend_from_slice(&[srgb[0], srgb[1], srgb[2], 255]);
             }
         }
@@ -471,17 +507,32 @@ pub fn render_samples(fb: &mut FrameBuffer, bvh: &Bvh, scene: &Scene, add_sample
     fb.samples += add_samples;
 }
 
-/// Fast headless render returning RGBA8 buffer with full Bloom & Vignette grading.
+/// Compact Blender 4.x AgX highlight-preserving view transform approximation.
+fn agx_tonemap(c: Vec3) -> Vec3 {
+    let r = 0.842479 * c.x + 0.078434 * c.y + 0.079224 * c.z;
+    let g = 0.042328 * c.x + 0.878469 * c.y + 0.079166 * c.z;
+    let b = 0.042376 * c.x + 0.078434 * c.y + 0.879143 * c.z;
+    let enc = |v: f32| {
+        let lv = (v.max(1e-6).log2() + 12.47393) / (4.026069 + 12.47393);
+        let x = lv.clamp(0.0, 1.0);
+        // Sigmoid contrast approximation (Blender AgX punchy look)
+        let x2 = x * x;
+        let y = (15.5 * x2 * x2 * x2 - 40.14 * x2 * x2 * x + 31.96 * x2 * x2 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232).clamp(0.0, 1.0);
+        y * y
+    };
+    let (ar, ag, ab) = (enc(r), enc(g), enc(b));
+    let or = 1.196879 * ar - 0.098021 * ag - 0.099029 * ab;
+    let og = -0.052897 * ar + 1.151903 * ag - 0.098961 * ab;
+    let ob = -0.052972 * ar - 0.098043 * ag + 1.151074 * ab;
+    Vec3::new(or, og, ob).clamp(0.0, 1.0)
+}
+
+/// Fast headless render returning RGBA8 buffer with full Compositor & View Transform grading.
 pub fn render_scene_rgba(scene: &Scene, width: u32, height: u32, samples: u32) -> (FrameBuffer, Vec<u8>) {
     let bvh = Bvh::build_from_scene(scene);
     let mut fb = FrameBuffer::new(width, height);
     render_samples(&mut fb, &bvh, scene, samples.max(1));
-    let rgba = fb.to_rgba_u8_graded(
-        scene.render.exposure,
-        scene.render.denoise,
-        scene.render.bloom,
-        scene.render.vignette,
-    );
+    let rgba = fb.to_rgba_u8_composited(&scene.render);
     (fb, rgba)
 }
 

@@ -158,12 +158,7 @@ where
             render_samples(&mut accum_fb, &bvh, &scene, sub_spp);
         }
 
-        let rgba = accum_fb.to_rgba_u8_graded(
-            base_scene.render.exposure,
-            base_scene.render.denoise,
-            base_scene.render.bloom,
-            base_scene.render.vignette,
-        );
+        let rgba = accum_fb.to_rgba_u8_composited(&base_scene.render);
 
         match format {
             VideoFormat::Mp4 | VideoFormat::Webm => {

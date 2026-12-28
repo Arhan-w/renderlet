@@ -29,6 +29,7 @@ pub fn studio_still_life() -> Scene {
             denoise: true,
             bloom: 0.22,
             vignette: 0.16,
+            ..Default::default()
         },
         materials: Vec::new(),
         ..Default::default()
@@ -195,7 +196,7 @@ pub fn studio_stage() -> Scene {
             aperture: 0.02,
             focus_dist: 7.4,
         },
-        render: RenderSettings { width: 800, height: 450, samples: 40, max_bounces: 6, exposure: 0.62, denoise: true, bloom: 0.18, vignette: 0.14 },
+        render: RenderSettings { width: 800, height: 450, samples: 40, max_bounces: 6, exposure: 0.62, denoise: true, bloom: 0.18, vignette: 0.14, ..Default::default() },
         materials: Vec::new(),
         ..Default::default()
     };
@@ -229,7 +230,7 @@ pub fn golden_archway() -> Scene {
             aperture: 0.025,
             focus_dist: 7.8,
         },
-        render: RenderSettings { width: 960, height: 540, samples: 48, max_bounces: 6, exposure: 0.48, denoise: true, bloom: 0.20, vignette: 0.14 },
+        render: RenderSettings { width: 960, height: 540, samples: 48, max_bounces: 6, exposure: 0.48, denoise: true, bloom: 0.20, vignette: 0.14, ..Default::default() },
         materials: Vec::new(),
         ..Default::default()
     };
@@ -295,6 +296,7 @@ pub fn cornell_prism() -> Scene {
             denoise: true,
             bloom: 0.08,
             vignette: 0.20,
+            ..Default::default()
         },
         materials: Vec::new(),
         ..Default::default()
@@ -377,6 +379,7 @@ pub fn cyber_neon() -> Scene {
             denoise: true,
             bloom: 0.38,
             vignette: 0.30,
+            ..Default::default()
         },
         materials: Vec::new(),
         ..Default::default()
@@ -461,6 +464,7 @@ pub fn sculpture_gallery() -> Scene {
             denoise: true,
             bloom: 0.14,
             vignette: 0.12,
+            ..Default::default()
         },
         materials: Vec::new(),
         ..Default::default()

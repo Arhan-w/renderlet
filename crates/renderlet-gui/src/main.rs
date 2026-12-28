@@ -3,22 +3,27 @@
 //! Undo/Redo, bloom/vignette/volumetric fog, visual keyframe timeline & 6 showcase presets.
 
 mod icons;
+mod nodes;
 mod theme;
 mod viewport;
 
 use eframe::egui;
 use renderlet_core::io;
 use renderlet_core::pathtracer::{render_material_preview, render_scene_rgba};
+use renderlet_core::sculpt_physics::{
+    apply_all_modifiers, bake_rigid_body_drop, center_origin, extrude_faces, flip_normals,
+    inflate_mesh, scatter_instances, smooth_mesh, subdivide_edit_mesh,
+};
 use renderlet_core::video::{has_ffmpeg, render_animation, AnimProgress};
 use renderlet_core::{
-    preset, Keyframe, Light, LightKind, Modifier, PrimitiveKind, ProceduralTex, Scene, Vec3,
-    VideoFormat, WorldPreset,
+    preset, Keyframe, Light, LightKind, Modifier, PrimitiveKind, ProceduralTex, Scene, SculptBrush,
+    ToneMap, Vec3, VideoFormat, WorldPreset,
 };
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use theme::{ACCENT_BLUE, ACCENT_ORANGE, BG_DEEP, BG_PANEL, BG_SUB, BORDER, TEXT_DIM};
-use viewport::{ActiveTool, PivotPoint, ShadingMode, TransformOrientation, Viewport};
+use viewport::{ActiveTool, InteractionMode, PivotPoint, ShadingMode, TransformOrientation, Viewport};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum WorkspaceTab { Layout, Modeling, Shading, Rendering, Animation }
@@ -89,11 +94,19 @@ impl Default for RenderletApp {
             viewport.tool = tl;
         }
         let prop_tab = PropTab::from_env().unwrap_or(PropTab::Material);
-        let workspace = match prop_tab {
-            PropTab::Modifiers => WorkspaceTab::Modeling,
-            PropTab::Render => WorkspaceTab::Rendering,
-            PropTab::World => WorkspaceTab::Shading,
-            _ => WorkspaceTab::Layout,
+        let ws_env = std::env::var("RENDERLET_INITIAL_WORKSPACE").unwrap_or_default().to_lowercase();
+        let workspace = match ws_env.as_str() {
+            "modeling" => WorkspaceTab::Modeling,
+            "shading" => WorkspaceTab::Shading,
+            "rendering" => WorkspaceTab::Rendering,
+            "animation" => WorkspaceTab::Animation,
+            "layout" => WorkspaceTab::Layout,
+            _ => match prop_tab {
+                PropTab::Modifiers => WorkspaceTab::Modeling,
+                PropTab::Render => WorkspaceTab::Rendering,
+                PropTab::World => WorkspaceTab::Shading,
+                _ => WorkspaceTab::Layout,
+            },
         };
         let show_n_panel = matches!(std::env::var("RENDERLET_INITIAL_NPANEL").as_deref(), Ok("1") | Ok("true"));
         let selected_id = match preset_env.as_str() {
@@ -112,7 +125,7 @@ impl Default for RenderletApp {
             outliner_filter: String::new(),
             show_n_panel,
             playing: false,
-            status: "v3.0 Ready · Drag Orbit · G/R/S · Z Shading · N Sidebar · Ctrl+Z Undo · F12 Image · Ctrl+F12 Video".into(),
+            status: "v4.0 Ready · Tab Mode · G/R/S · Z Shading · N Sidebar · Ctrl+Z Undo · F12 Image · Ctrl+F12 Video".into(),
             export_path: "scene_export.glb".into(),
             render_out: "renderlet_render.png".into(),
             undo_stack: Vec::new(),
@@ -219,7 +232,8 @@ impl RenderletApp {
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.wants_keyboard_input() { return; }
-        let (k_w, k_g, k_r, k_s, k_z, k_n, k_i, k_space, k_del, k_d_shift, k_undo, k_redo, k_1, k_3, k_7, k_0, k_f12, k_anim) = ctx.input(|i| (
+        let (k_tab, k_w, k_g, k_r, k_s, k_z, k_n, k_i, k_space, k_del, k_d_shift, k_undo, k_redo, k_1, k_3, k_7, k_0, k_f12, k_anim) = ctx.input(|i| (
+            i.key_pressed(egui::Key::Tab),
             i.key_pressed(egui::Key::W),
             i.key_pressed(egui::Key::G),
             i.key_pressed(egui::Key::R),
@@ -239,6 +253,14 @@ impl RenderletApp {
             !i.modifiers.ctrl && i.key_pressed(egui::Key::F12),
             i.modifiers.ctrl && i.key_pressed(egui::Key::F12),
         ));
+        if k_tab {
+            self.viewport.mode = match self.viewport.mode {
+                InteractionMode::Object => InteractionMode::Edit,
+                InteractionMode::Edit => InteractionMode::Sculpt,
+                InteractionMode::Sculpt => InteractionMode::Object,
+            };
+            self.status = format!("Switched to {}", self.viewport.mode.label());
+        }
         if k_w { self.viewport.tool = ActiveTool::Select; }
         if k_g { self.viewport.tool = ActiveTool::Move; }
         if k_r { self.viewport.tool = ActiveTool::Rotate; }
@@ -443,7 +465,7 @@ impl RenderletApp {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new("v3.0.0 · Pure Rust Path Tracer + Video").color(TEXT_DIM).small());
+                        ui.label(egui::RichText::new("v4.0.0 · Pure Rust Blender Suite").color(TEXT_DIM).small());
                     });
                 });
             });
@@ -578,16 +600,27 @@ impl RenderletApp {
         let mut dirty = false;
         match self.prop_tab {
             PropTab::Render => {
-                ui.strong("Render Engine · Path Tracer v3");
+                ui.strong("Render Engine · Path Tracer v4");
                 ui.horizontal(|ui| { ui.label("Width"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.width).range(160..=3840)).changed(); });
                 ui.horizontal(|ui| { ui.label("Height"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.height).range(120..=2160)).changed(); });
                 ui.horizontal(|ui| { ui.label("Samples"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.samples).range(1..=512)).changed(); });
                 ui.horizontal(|ui| { ui.label("Bounces"); dirty |= ui.add(egui::DragValue::new(&mut self.scene.render.max_bounces).range(1..=12)).changed(); });
                 ui.separator();
-                ui.strong("Color Management & Post-FX");
+                ui.strong("Compositor & Color Grading");
+                egui::ComboBox::from_id_source("tonemap_cb")
+                    .selected_text(self.scene.render.tonemap.label())
+                    .show_ui(ui, |ui| {
+                        for &tm in ToneMap::ALL {
+                            dirty |= ui.selectable_value(&mut self.scene.render.tonemap, tm, tm.label()).changed();
+                        }
+                    });
                 dirty |= ui.add(egui::Slider::new(&mut self.scene.render.exposure, 0.2..=2.5).text("Exposure")).changed();
+                dirty |= ui.add(egui::Slider::new(&mut self.scene.render.contrast, 0.6..=1.6).text("Contrast")).changed();
+                dirty |= ui.add(egui::Slider::new(&mut self.scene.render.saturation, 0.0..=1.8).text("Saturation")).changed();
+                dirty |= ui.add(egui::Slider::new(&mut self.scene.render.temperature, -1.0..=1.0).text("Temp")).changed();
                 dirty |= ui.add(egui::Slider::new(&mut self.scene.render.bloom, 0.0..=1.2).text("Bloom")).changed();
                 dirty |= ui.add(egui::Slider::new(&mut self.scene.render.vignette, 0.0..=0.8).text("Vignette")).changed();
+                dirty |= ui.add(egui::Slider::new(&mut self.scene.render.grain, 0.0..=0.6).text("Film Grain")).changed();
                 dirty |= ui.checkbox(&mut self.scene.render.denoise, "Edge-Aware Denoiser").changed();
                 ui.text_edit_singleline(&mut self.render_out);
                 ui.horizontal(|ui| {
@@ -717,6 +750,59 @@ impl RenderletApp {
                         }
                         if let Some(i) = remove_idx { obj.modifiers.remove(i); dirty = true; }
                     }
+                    ui.separator();
+                    ui.strong("Edit Mesh & Sculpt Tools");
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Apply All").clicked() {
+                            self.push_undo();
+                            if let Some(o) = self.scene.objects.iter_mut().find(|o| o.id == id) { apply_all_modifiers(o); }
+                            dirty = true;
+                        }
+                        if ui.button("Extrude").clicked() {
+                            self.push_undo();
+                            if let Some(o) = self.scene.objects.iter_mut().find(|o| o.id == id) { extrude_faces(o, 0.08); }
+                            dirty = true;
+                        }
+                        if ui.button("Subdivide").clicked() {
+                            self.push_undo();
+                            if let Some(o) = self.scene.objects.iter_mut().find(|o| o.id == id) { subdivide_edit_mesh(o); }
+                            dirty = true;
+                        }
+                        if ui.button("Smooth").clicked() {
+                            self.push_undo();
+                            if let Some(o) = self.scene.objects.iter_mut().find(|o| o.id == id) { smooth_mesh(o, 0.45); }
+                            dirty = true;
+                        }
+                        if ui.button("Inflate").clicked() {
+                            self.push_undo();
+                            if let Some(o) = self.scene.objects.iter_mut().find(|o| o.id == id) { inflate_mesh(o, 0.05); }
+                            dirty = true;
+                        }
+                        if ui.button("Flip Normals").clicked() {
+                            if let Some(o) = self.scene.objects.iter_mut().find(|o| o.id == id) { flip_normals(o); }
+                            dirty = true;
+                        }
+                        if ui.button("Center Origin").clicked() {
+                            if let Some(o) = self.scene.objects.iter_mut().find(|o| o.id == id) { center_origin(o); }
+                            dirty = true;
+                        }
+                    });
+                    ui.separator();
+                    ui.strong("Physics & Scatter");
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.add(egui::Button::new("Bake Gravity Drop").fill(ACCENT_BLUE)).clicked() {
+                            self.push_undo();
+                            let n = bake_rigid_body_drop(&mut self.scene, 9.81, 0.62, 1.8);
+                            self.status = format!("Baked rigid-body bounce physics on {n} objects!");
+                            dirty = true;
+                        }
+                        if ui.button("Scatter 8 Gems").clicked() {
+                            self.push_undo();
+                            let n = scatter_instances(&mut self.scene, PrimitiveKind::Diamond, 8, 2.8, 1337);
+                            self.status = format!("Scattered {n} diamond instances!");
+                            dirty = true;
+                        }
+                    });
                 }
             }
             PropTab::Material => {
@@ -939,10 +1025,28 @@ impl RenderletApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(BG_DEEP))
             .show(ctx, |ui| {
-                // Blender Viewport Header Bar
+                // Blender Viewport Header Bar (Object / Edit / Sculpt Mode + Preset + Shading Spheres)
                 egui::Frame::none().fill(BG_SUB).stroke(egui::Stroke::new(1.0, BORDER)).inner_margin(egui::Margin::symmetric(8.0, 3.0)).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("Object Mode").strong());
+                        egui::ComboBox::from_id_source("mode_cb")
+                            .width(96.0)
+                            .selected_text(self.viewport.mode.label())
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.viewport.mode, InteractionMode::Object, "Object Mode");
+                                ui.selectable_value(&mut self.viewport.mode, InteractionMode::Edit, "Edit Mode");
+                                ui.selectable_value(&mut self.viewport.mode, InteractionMode::Sculpt, "Sculpt Mode");
+                            });
+                        if self.viewport.mode == InteractionMode::Sculpt {
+                            egui::ComboBox::from_id_source("brush_cb")
+                                .width(68.0)
+                                .selected_text(self.viewport.sculpt_brush.label())
+                                .show_ui(ui, |ui| {
+                                    for &b in SculptBrush::ALL {
+                                        ui.selectable_value(&mut self.viewport.sculpt_brush, b, b.label());
+                                    }
+                                });
+                            ui.add(egui::Slider::new(&mut self.viewport.sculpt_radius, 0.2..=1.2).text("R"));
+                        }
                         ui.separator();
                         let mut next_preset = None;
                         egui::ComboBox::from_id_source("preset_cb")
@@ -996,9 +1100,28 @@ impl RenderletApp {
                         });
                     });
                 });
-                let vp_rect = ui.available_rect_before_wrap();
-                self.viewport.draw(ui, &mut self.scene, self.selected_id);
-                self.draw_n_panel(ui, vp_rect);
+                // In Shading workspace, split bottom half with the live Blender Shader Node Editor!
+                if self.workspace == WorkspaceTab::Shading {
+                    let avail = ui.available_rect_before_wrap();
+                    let top_h = (avail.height() * 0.56).max(200.0);
+                    let top_rect = egui::Rect::from_min_size(avail.min, egui::vec2(avail.width(), top_h));
+                    let bot_rect = egui::Rect::from_min_max(egui::pos2(avail.left(), top_rect.bottom() + 2.0), avail.max);
+                    let mut top_ui = ui.child_ui(top_rect, egui::Layout::top_down(egui::Align::LEFT), None);
+                    self.viewport.draw(&mut top_ui, &mut self.scene, self.selected_id);
+                    self.draw_n_panel(&mut top_ui, top_rect);
+                    let active_mat = self.selected_id
+                        .and_then(|id| self.scene.objects.iter().find(|o| o.id == id))
+                        .and_then(|o| self.scene.materials.get(o.material_index))
+                        .or_else(|| self.scene.materials.first());
+                    if let Some(mat) = active_mat {
+                        let mut bot_ui = ui.child_ui(bot_rect, egui::Layout::top_down(egui::Align::LEFT), None);
+                        nodes::draw_shader_node_editor(&mut bot_ui, mat);
+                    }
+                } else {
+                    let vp_rect = ui.available_rect_before_wrap();
+                    self.viewport.draw(ui, &mut self.scene, self.selected_id);
+                    self.draw_n_panel(ui, vp_rect);
+                }
             });
     }
 }
@@ -1024,7 +1147,7 @@ impl eframe::App for RenderletApp {
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("renderlet Studio v3.0.0 — Pure-Rust 3D, Path Tracer & Video Studio")
+            .with_title("renderlet Studio v4.0.0 — Pure-Rust Blender Suite")
             .with_inner_size([1280.0, 760.0])
             .with_min_inner_size([860.0, 520.0]),
         renderer: eframe::Renderer::Glow,

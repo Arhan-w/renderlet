@@ -9,7 +9,33 @@
 use crate::theme::{ACCENT_ORANGE, AXIS_X, AXIS_Y, AXIS_Z, BG_VIEWPORT};
 use egui::{Color32, ColorImage, Painter, Pos2, Rect, Rounding, Stroke, TextureHandle, TextureOptions};
 use renderlet_core::pathtracer::{render_samples, FrameBuffer};
-use renderlet_core::{Bvh, Scene, Vec3};
+use renderlet_core::sculpt_physics::apply_sculpt_brush;
+use renderlet_core::{Bvh, Scene, SculptBrush, Vec3};
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum InteractionMode {
+    Object,
+    Edit,
+    Sculpt,
+}
+
+impl InteractionMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Object => "Object Mode",
+            Self::Edit => "Edit Mode",
+            Self::Sculpt => "Sculpt Mode",
+        }
+    }
+    pub fn from_env() -> Option<Self> {
+        match std::env::var("RENDERLET_INITIAL_MODE").ok()?.to_lowercase().as_str() {
+            "object" => Some(Self::Object),
+            "edit" => Some(Self::Edit),
+            "sculpt" => Some(Self::Sculpt),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ShadingMode {
@@ -107,6 +133,10 @@ pub struct Viewport {
     pub target: Vec3,
     pub shading: ShadingMode,
     pub tool: ActiveTool,
+    pub mode: InteractionMode,
+    pub sculpt_brush: SculptBrush,
+    pub sculpt_radius: f32,
+    pub sculpt_strength: f32,
     pub orientation: TransformOrientation,
     pub pivot: PivotPoint,
     pub view_label: String,
@@ -130,6 +160,10 @@ impl Default for Viewport {
             target: Vec3::new(0.05, 0.15, 0.82),
             shading: ShadingMode::from_env().unwrap_or(ShadingMode::Rendered),
             tool: ActiveTool::from_env().unwrap_or(ActiveTool::Select),
+            mode: InteractionMode::from_env().unwrap_or(InteractionMode::Object),
+            sculpt_brush: SculptBrush::Draw,
+            sculpt_radius: 0.48,
+            sculpt_strength: 0.55,
             orientation: TransformOrientation::Global,
             pivot: PivotPoint::Median,
             view_label: "User Perspective".into(),
@@ -206,8 +240,21 @@ impl Viewport {
         let rect = ui.available_rect_before_wrap();
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
 
-        // Camera orbit / pan / zoom
-        if resp.dragged() {
+        // Camera orbit / pan / zoom — OR live Sculpt Brush dragging on active object!
+        let sculpting_now = self.mode == InteractionMode::Sculpt
+            && resp.dragged()
+            && !ui.input(|i| i.modifiers.shift)
+            && !ui.input(|i| i.pointer.middle_down());
+        if sculpting_now {
+            if let Some(id) = selected_id {
+                if let Some(obj) = scene.objects.iter_mut().find(|o| o.id == id && o.visible) {
+                    let hit_pt = obj.location + Vec3::new(0.0, -0.35, 0.25);
+                    if apply_sculpt_brush(obj, hit_pt, self.sculpt_brush, self.sculpt_radius, self.sculpt_strength * 0.32) > 0 {
+                        self.pt_dirty = true;
+                    }
+                }
+            }
+        } else if resp.dragged() {
             let delta = resp.drag_delta();
             if ui.input(|i| i.modifiers.shift) {
                 let fwd = (self.target - self.eye_pos()).normalize();
@@ -250,6 +297,19 @@ impl Viewport {
             }
             self.draw_gizmo_orb(&painter, rect);
             self.draw_stats_overlay(&painter, rect, scene);
+            // Draw Blender Sculpt brush radius ring!
+            if self.mode == InteractionMode::Sculpt {
+                let bc = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p)).unwrap_or_else(|| rect.center());
+                let br = (self.sculpt_radius * 85.0).clamp(24.0, 96.0);
+                let col = match self.sculpt_brush {
+                    SculptBrush::Draw => Color32::from_rgb(120, 190, 255),
+                    SculptBrush::Inflate => Color32::from_rgb(255, 175, 95),
+                    SculptBrush::Smooth => Color32::from_rgb(120, 235, 150),
+                    SculptBrush::Pinch => Color32::from_rgb(245, 115, 185),
+                };
+                painter.circle_stroke(bc, br, Stroke::new(1.8, col));
+                painter.circle_filled(bc, 2.5, col);
+            }
         }
     }
 
@@ -272,12 +332,7 @@ impl Viewport {
             if fb.samples < target_spp {
                 let step = if fb.samples == 0 { 1 } else if fb.samples < 8 { 2 } else { 4 };
                 render_samples(fb, bvh, scene, step.min(target_spp - fb.samples));
-                let rgba = fb.to_rgba_u8_graded(
-                    scene.render.exposure,
-                    scene.render.denoise && fb.samples >= 4,
-                    if fb.samples >= 4 { scene.render.bloom } else { 0.0 },
-                    scene.render.vignette,
-                );
+                let rgba = fb.to_rgba_u8_composited(&scene.render);
                 let img = ColorImage::from_rgba_unmultiplied([fb.width as usize, fb.height as usize], &rgba);
                 match &mut self.pt_tex {
                     Some(tex) => tex.set(img, TextureOptions::LINEAR),
@@ -453,13 +508,18 @@ impl Viewport {
             }
             painter.add(egui::Shape::mesh(gpu_mesh));
 
-            // Crisp Blender-orange wireframe overlay on active object only
+            // Crisp Blender-orange wireframe overlay + Edit Mode vertex dots on active object
             let edge = Stroke::new(0.65, Color32::from_rgba_unmultiplied(232, 125, 13, 145));
             for (_, pts, _, is_sel) in &tris {
                 if *is_sel {
                     painter.line_segment([pts[0], pts[1]], edge);
                     painter.line_segment([pts[1], pts[2]], edge);
                     painter.line_segment([pts[2], pts[0]], edge);
+                    if self.mode == InteractionMode::Edit {
+                        for &vp in pts {
+                            painter.circle_filled(vp, 1.8, Color32::from_rgb(255, 185, 70));
+                        }
+                    }
                 }
             }
         }

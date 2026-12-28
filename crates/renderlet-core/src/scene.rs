@@ -262,6 +262,25 @@ impl ObjectNode {
     }
 }
 
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ToneMap {
+    #[default]
+    AgX,
+    Aces,
+    Reinhard,
+}
+
+impl ToneMap {
+    pub const ALL: &'static [ToneMap] = &[Self::AgX, Self::Aces, Self::Reinhard];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AgX => "AgX (Blender 4.x)",
+            Self::Aces => "ACES Filmic",
+            Self::Reinhard => "Reinhard Soft",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RenderSettings {
     pub width: u32,
@@ -274,6 +293,20 @@ pub struct RenderSettings {
     pub bloom: f32,
     #[serde(default)]
     pub vignette: f32,
+    #[serde(default)]
+    pub tonemap: ToneMap,
+    #[serde(default = "default_one")]
+    pub contrast: f32,
+    #[serde(default = "default_one")]
+    pub saturation: f32,
+    #[serde(default)]
+    pub temperature: f32, // -1 cool .. +1 warm
+    #[serde(default)]
+    pub grain: f32,
+}
+
+fn default_one() -> f32 {
+    1.0
 }
 
 impl Default for RenderSettings {
@@ -287,6 +320,11 @@ impl Default for RenderSettings {
             denoise: true,
             bloom: 0.18,
             vignette: 0.18,
+            tonemap: ToneMap::AgX,
+            contrast: 1.0,
+            saturation: 1.08,
+            temperature: 0.0,
+            grain: 0.0,
         }
     }
 }

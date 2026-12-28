@@ -74,13 +74,17 @@ jobs:
             local wait_s="$5"
             local tool="$6"
             local npanel="$7"
-            echo "=== Capturing $name ($preset / $shading / $prop / $tool / npanel=$npanel) ==="
+            local mode="${8:-object}"
+            local ws="${9:-}"
+            echo "=== Capturing $name ($preset / $shading / $prop / $tool / mode=$mode / ws=$ws) ==="
             LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=3.3 \
             RENDERLET_INITIAL_PRESET="$preset" \
             RENDERLET_INITIAL_SHADING="$shading" \
             RENDERLET_INITIAL_PROP="$prop" \
             RENDERLET_INITIAL_TOOL="$tool" \
             RENDERLET_INITIAL_NPANEL="$npanel" \
+            RENDERLET_INITIAL_MODE="$mode" \
+            RENDERLET_INITIAL_WORKSPACE="$ws" \
             xvfb-run -a -s "-screen 0 1280x760x24" bash -c "
               ./target/release/renderlet-studio > gui-shots/${name}.log 2>&1 &
               PID=\$!
@@ -92,9 +96,10 @@ jobs:
             ls -lh "gui-shots/${name}.png"
             cat "gui-shots/${name}.log" || true
           }
-          capture_shot "v3-render-output"    "cyber"   "rendered"  "render"    18 "select" "0"
-          capture_shot "v2-studio-rendered"  "studio"  "rendered"  "material"  18 "select" "0"
-          capture_shot "v2-modeling-solid"   "studio"  "solid"     "modifiers"  5 "rotate" "1"
+          capture_shot "v4-shading-nodes" "studio"  "rendered" "material"  18 "select" "0" "object" "shading"
+          capture_shot "v4-sculpt-mode"   "gallery" "solid"    "modifiers"  5 "select" "0" "sculpt" "modeling"
+          capture_shot "v4-edit-mode"     "studio"  "solid"    "modifiers"  5 "move"   "1" "edit"   "modeling"
+          capture_shot "v4-physics-agx"   "cornell" "rendered" "render"    20 "select" "0" "object" "rendering"
           ls -lh gui-shots/
       - uses: actions/upload-artifact@v4
         with:

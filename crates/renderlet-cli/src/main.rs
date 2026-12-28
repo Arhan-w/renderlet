@@ -24,8 +24,8 @@ fn main() {
     let json_mode = args.iter().any(|a| a == "--json");
     let res = match args[0].as_str() {
         "version" | "--version" | "-V" => {
-            if json_mode { println!("{}", json!({"name":"renderlet","version":"3.1.0","ffmpeg":video::has_ffmpeg()})); }
-            else { println!("renderlet 3.1.0"); }
+            if json_mode { println!("{}", json!({"name":"renderlet","version":"4.0.0","ffmpeg":video::has_ffmpeg()})); }
+            else { println!("renderlet 4.0.0"); }
             Ok(())
         }
         "render" => cmd_render(&args[1..], json_mode),
@@ -60,7 +60,7 @@ fn main() {
 
 fn print_help() {
     println!(
-        "renderlet 3.1.0 — Pure-Rust 3D modeling, Monte Carlo PBR path tracer, video renderer & AI MCP server
+        "renderlet 4.0.0 — Pure-Rust 3D suite, AgX PBR path tracer, video renderer, sculpt/physics & AI MCP server
 
 USAGE:
   renderlet render  [--preset studio|cornell|cyber|archway|gallery|cube | --scene file.rlet] [--size WxH] [--samples N] [--bloom F] [--exposure F] [--fog F] [--out out.png] [--hdr out.hdr] [--json]
