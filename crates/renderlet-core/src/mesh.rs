@@ -50,6 +50,9 @@ pub struct TriMesh {
     pub normals: Vec<Vec3>,
     pub uvs: Vec<[f32; 2]>,
     pub indices: Vec<[u32; 3]>,
+    /// Optional per-vertex linear RGB color (e.g., glTF COLOR_0 for Roblox Creator Store models).
+    #[serde(default)]
+    pub colors: Vec<[f32; 3]>,
 }
 
 impl TriMesh {
@@ -78,6 +81,7 @@ impl TriMesh {
             let mut pos = Vec::with_capacity(self.indices.len() * 3);
             let mut norm = Vec::with_capacity(self.indices.len() * 3);
             let mut uv = Vec::with_capacity(self.indices.len() * 3);
+            let mut col = if self.colors.len() == self.positions.len() { Vec::with_capacity(self.indices.len() * 3) } else { Vec::new() };
             let mut idx = Vec::with_capacity(self.indices.len());
             for &[a, b, c] in &self.indices {
                 let pa = self.positions[a as usize];
@@ -90,11 +94,17 @@ impl TriMesh {
                 uv.push(self.uvs.get(a as usize).copied().unwrap_or([0.0, 0.0]));
                 uv.push(self.uvs.get(b as usize).copied().unwrap_or([1.0, 0.0]));
                 uv.push(self.uvs.get(c as usize).copied().unwrap_or([0.5, 1.0]));
+                if !col.is_empty() || self.colors.len() == self.positions.len() {
+                    if let (Some(&ca), Some(&cb), Some(&cc)) = (self.colors.get(a as usize), self.colors.get(b as usize), self.colors.get(c as usize)) {
+                        col.extend_from_slice(&[ca, cb, cc]);
+                    }
+                }
                 idx.push([base, base + 1, base + 2]);
             }
             self.positions = pos;
             self.normals = norm;
             self.uvs = uv;
+            self.colors = col;
             self.indices = idx;
             return;
         }
@@ -131,9 +141,20 @@ impl TriMesh {
 
     pub fn merge(&mut self, other: &TriMesh) {
         let offset = self.positions.len() as u32;
+        let had_colors = !self.colors.is_empty() || !other.colors.is_empty();
+        if had_colors && self.colors.len() < self.positions.len() {
+            self.colors.resize(self.positions.len(), [1.0, 1.0, 1.0]);
+        }
         self.positions.extend_from_slice(&other.positions);
         self.normals.extend_from_slice(&other.normals);
         self.uvs.extend_from_slice(&other.uvs);
+        if had_colors {
+            if other.colors.len() == other.positions.len() {
+                self.colors.extend_from_slice(&other.colors);
+            } else {
+                self.colors.extend(std::iter::repeat([1.0, 1.0, 1.0]).take(other.positions.len()));
+            }
+        }
         for &[a, b, c] in &other.indices {
             self.indices.push([a + offset, b + offset, c + offset]);
         }
@@ -308,7 +329,7 @@ impl TriMesh {
         let uvs = verts.iter().map(|v| [v.x.atan2(v.y) / TAU + 0.5, v.z.acos() / PI]).collect();
         let normals = verts.clone();
         let positions = verts.into_iter().map(|v| v * r).collect();
-        Self { positions, normals, uvs, indices: tris }
+        Self { positions, normals, uvs, indices: tris, colors: Vec::new() }
     }
 
     pub fn cylinder(r_bot: f32, r_top: f32, height: f32, segs: usize) -> Self {

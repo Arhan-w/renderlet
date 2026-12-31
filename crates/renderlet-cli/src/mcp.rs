@@ -185,11 +185,37 @@ pub fn tools_schema() -> Value {
         },
         {
             "name": "export_mesh",
-            "description": "Export the active scene to .glb (glTF 2.0 PBR), .obj, .stl, or .rlet JSON.",
+            "description": "Export the active scene to .glb (glTF 2.0 PBR with UVs/vertex colors/embedded PNG textures), .obj, .stl, or .rlet JSON.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "out": { "type": "string" } },
                 "required": ["out"]
+            }
+        },
+        {
+            "name": "import_mesh",
+            "description": "Import a .glb (with UVs, vertex colors, embedded PNG textures & node hierarchy), .obj, or .stl mesh into the active scene.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "required": ["path"]
+            }
+        },
+        {
+            "name": "export_three_viewer",
+            "description": "Export a self-contained Three.js WebGL interactive viewer and headless D3D11 render harness from the active scene or a .glb file.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "out_dir": { "type": "string" },
+                    "glb_path": { "type": "string" },
+                    "width": { "type": "integer" },
+                    "height": { "type": "integer" },
+                    "exposure": { "type": "number" },
+                    "headless": { "type": "boolean" },
+                    "three_dir": { "type": "string" }
+                },
+                "required": ["out_dir"]
             }
         },
         {
@@ -559,6 +585,54 @@ fn dispatch_tool(scene: &mut Scene, name: &str, args: &Value) -> Result<Value, S
             }
             let bytes = std::fs::metadata(out).map(|m| m.len()).unwrap_or(0);
             Ok(json!({ "ok": true, "path": out, "bytes": bytes, "triangles": scene.total_triangles() }))
+        }
+        "import_mesh" => {
+            let path = args["path"].as_str().ok_or("missing path")?;
+            let ext = Path::new(path).extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+            match ext.as_str() {
+                "glb" => { *scene = io::import_glb(Path::new(path))?; }
+                "obj" => {
+                    let tm = io::import_obj(Path::new(path))?;
+                    let id = scene.next_id; scene.next_id += 1;
+                    scene.objects.push(renderlet_core::ObjectNode {
+                        id, name: "imported_obj".into(), primitive: None, custom_mesh: Some(tm),
+                        location: Vec3::ZERO, rotation: Vec3::ZERO, scale: Vec3::ONE,
+                        material_index: 0, modifiers: Vec::new(), visible: true, smooth: true, keyframes: Vec::new(),
+                    });
+                }
+                "stl" => {
+                    let tm = io::import_stl(Path::new(path))?;
+                    let id = scene.next_id; scene.next_id += 1;
+                    scene.objects.push(renderlet_core::ObjectNode {
+                        id, name: "imported_stl".into(), primitive: None, custom_mesh: Some(tm),
+                        location: Vec3::ZERO, rotation: Vec3::ZERO, scale: Vec3::ONE,
+                        material_index: 0, modifiers: Vec::new(), visible: true, smooth: false, keyframes: Vec::new(),
+                    });
+                }
+                other => return Err(format!("unsupported extension '.{other}'")),
+            }
+            Ok(json!({ "ok": true, "objects": scene.objects.len(), "materials": scene.materials.len(), "textures": scene.textures.len(), "triangles": scene.total_triangles() }))
+        }
+        "export_three_viewer" => {
+            let out_dir = args["out_dir"].as_str().ok_or("missing out_dir")?;
+            let out_p = Path::new(out_dir);
+            std::fs::create_dir_all(out_p).map_err(|e| e.to_string())?;
+            let glb_buf = if let Some(p) = args["glb_path"].as_str() {
+                std::path::PathBuf::from(p)
+            } else {
+                let g = out_p.join("scene.glb");
+                io::export_glb(&g, scene)?;
+                g
+            };
+            let opts = renderlet_core::three::ViewerOptions {
+                width: args["width"].as_u64().unwrap_or(1080) as u32,
+                height: args["height"].as_u64().unwrap_or(1920) as u32,
+                exposure: args["exposure"].as_f64().unwrap_or(1.06) as f32,
+                headless: args["headless"].as_bool().unwrap_or(true),
+                three_vendor_dir: args["three_dir"].as_str().map(std::path::PathBuf::from),
+            };
+            let idx = renderlet_core::three::export_three_viewer(&glb_buf, out_p, &opts)?;
+            Ok(json!({ "ok": true, "index": idx.to_string_lossy(), "glb": glb_buf.to_string_lossy() }))
         }
         "save_or_load_scene" => {
             let action = args["action"].as_str().ok_or("missing action")?;

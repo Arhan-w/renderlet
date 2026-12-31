@@ -24,12 +24,14 @@ fn main() {
     let json_mode = args.iter().any(|a| a == "--json");
     let res = match args[0].as_str() {
         "version" | "--version" | "-V" => {
-            if json_mode { println!("{}", json!({"name":"renderlet","version":"4.0.0","ffmpeg":video::has_ffmpeg()})); }
-            else { println!("renderlet 4.0.0"); }
+            if json_mode { println!("{}", json!({"name":"renderlet","version":"4.1.0","ffmpeg":video::has_ffmpeg()})); }
+            else { println!("renderlet 4.1.0"); }
             Ok(())
         }
         "render" => cmd_render(&args[1..], json_mode),
         "video" | "anim" | "render-anim" => cmd_video(&args[1..], json_mode),
+        "import" => cmd_import(&args[1..], json_mode),
+        "viewer" | "three" => cmd_viewer(&args[1..], json_mode),
         "eval" => cmd_eval(&args[1..], json_mode),
         "export" => cmd_export(&args[1..], json_mode),
         "inspect" => cmd_inspect(&args[1..]),
@@ -42,7 +44,7 @@ fn main() {
             Ok(())
         }
         "schema" => {
-            println!("{}", serde_json::to_string_pretty(&json!({"server":"renderlet","version":"3.1.0","tools":mcp::tools_schema()})).unwrap());
+            println!("{}", serde_json::to_string_pretty(&json!({"server":"renderlet","version":"4.1.0","tools":mcp::tools_schema()})).unwrap());
             Ok(())
         }
         "mcp" => mcp::run_mcp(),
@@ -60,17 +62,19 @@ fn main() {
 
 fn print_help() {
     println!(
-        "renderlet 4.0.0 — Pure-Rust 3D suite, AgX PBR path tracer, video renderer, sculpt/physics & AI MCP server
+        "renderlet 4.1.0 — Pure-Rust 3D suite, GLB/UV/PNG/VC importer, Three.js WebGL bridge, AgX PBR path tracer & AI MCP server
 
 USAGE:
-  renderlet render  [--preset studio|cornell|cyber|archway|gallery|cube | --scene file.rlet] [--size WxH] [--samples N] [--bloom F] [--exposure F] [--fog F] [--out out.png] [--hdr out.hdr] [--json]
-  renderlet video   [--preset ... | --scene file.rlet] [--format mp4|gif|png|webm] [--size WxH] [--samples N] [--fps N] [--start N] [--frames N] [--turntable DEG] [--blur F] [--out out.mp4|out.gif|dir] [--json]
+  renderlet render  [--preset ... | --scene file.rlet | --glb file.glb] [--size WxH] [--samples N] [--bloom F] [--exposure F] [--fog F] [--out out.png] [--hdr out.hdr] [--json]
+  renderlet video   [--preset ... | --scene file.rlet | --glb file.glb] [--format mp4|gif|png|webm] [--size WxH] [--samples N] [--fps N] [--start N] [--frames N] [--turntable DEG] [--blur F] [--out out.mp4|out.gif|dir] [--json]
+  renderlet import  <file.glb|obj|stl> [--out scene.rlet] [--render out.png] [--size WxH] [--samples N] [--json]
+  renderlet viewer  [--glb file.glb | --scene file.rlet | --preset ...] --out <dir> [--size WxH] [--exposure F] [--three-dir path] [--interactive] [--json]
   renderlet eval    <script.rletp> [--out scene.glb|scene.obj|scene.stl] [--render out.png] [--size WxH] [--samples N] [--json]
-  renderlet export  [--preset ... | --scene file.rlet] --out file.(glb|obj|stl|rlet) [--json]
-  renderlet inspect <file.rlet|preset>
+  renderlet export  [--preset ... | --scene file.rlet | --glb file.glb] --out file.(glb|obj|stl|rlet) [--json]
+  renderlet inspect <file.rlet|file.glb|preset>
   renderlet presets [--json]
   renderlet schema  (print full MCP/LLM JSON tool schema)
-  renderlet mcp     (14-tool JSON-RPC 2.0 MCP server on stdio for AI agents)"
+  renderlet mcp     (16-tool JSON-RPC 2.0 MCP server on stdio for AI agents)"
     );
 }
 
@@ -79,6 +83,9 @@ fn flag_val(args: &[String], name: &str) -> Option<String> {
 }
 
 fn load_preset_or_scene(args: &[String]) -> Result<Scene, String> {
+    if let Some(p) = flag_val(args, "--glb") {
+        return io::import_glb(Path::new(&p));
+    }
     if let Some(p) = flag_val(args, "--scene") {
         return io::load_scene_json(Path::new(&p));
     }
@@ -223,6 +230,82 @@ fn export_by_ext(scene: &Scene, path: &Path) -> Result<(), String> {
     }
 }
 
+fn cmd_import(args: &[String], json_mode: bool) -> Result<(), String> {
+    let in_path = args.first().ok_or("missing input mesh path (.glb|.obj|.stl)")?;
+    let ext = Path::new(in_path).extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+    let scene = match ext.as_str() {
+        "glb" => io::import_glb(Path::new(in_path))?,
+        "obj" => {
+            let mut s = preset::studio_stage();
+            let tm = io::import_obj(Path::new(in_path))?;
+            let id = s.next_id; s.next_id += 1;
+            s.objects.push(renderlet_core::ObjectNode {
+                id, name: "imported_obj".into(), primitive: None, custom_mesh: Some(tm),
+                location: renderlet_core::Vec3::ZERO, rotation: renderlet_core::Vec3::ZERO,
+                scale: renderlet_core::Vec3::ONE, material_index: 0, modifiers: Vec::new(),
+                visible: true, smooth: true, keyframes: Vec::new(),
+            });
+            s
+        }
+        "stl" => {
+            let mut s = preset::studio_stage();
+            let tm = io::import_stl(Path::new(in_path))?;
+            let id = s.next_id; s.next_id += 1;
+            s.objects.push(renderlet_core::ObjectNode {
+                id, name: "imported_stl".into(), primitive: None, custom_mesh: Some(tm),
+                location: renderlet_core::Vec3::ZERO, rotation: renderlet_core::Vec3::ZERO,
+                scale: renderlet_core::Vec3::ONE, material_index: 0, modifiers: Vec::new(),
+                visible: true, smooth: false, keyframes: Vec::new(),
+            });
+            s
+        }
+        other => return Err(format!("unsupported import extension '.{other}'")),
+    };
+    if let Some(out_rlet) = flag_val(args, "--out") {
+        export_by_ext(&scene, Path::new(&out_rlet))?;
+    }
+    if let Some(out_png) = flag_val(args, "--render") {
+        let (w, h) = parse_size(flag_val(args, "--size"), 640, 360);
+        let spp = flag_val(args, "--samples").and_then(|s| s.parse().ok()).unwrap_or(16);
+        let (_, rgba) = render_scene_rgba(&scene, w, h, spp);
+        io::save_png(Path::new(&out_png), w, h, &rgba)?;
+    }
+    if json_mode {
+        println!("{}", json!({"ok":true,"objects":scene.objects.len(),"materials":scene.materials.len(),"textures":scene.textures.len(),"triangles":scene.total_triangles()}));
+    } else {
+        println!("OK imported {} ({} objects, {} mats, {} textures, {} tris)", in_path, scene.objects.len(), scene.materials.len(), scene.textures.len(), scene.total_triangles());
+    }
+    Ok(())
+}
+
+fn cmd_viewer(args: &[String], json_mode: bool) -> Result<(), String> {
+    let out_dir = flag_val(args, "--out").ok_or("missing --out <dir>")?;
+    let out_p = Path::new(&out_dir);
+    std::fs::create_dir_all(out_p).map_err(|e| e.to_string())?;
+    let glb_buf;
+    let glb_path = if let Some(p) = flag_val(args, "--glb") {
+        glb_buf = std::path::PathBuf::from(p);
+        glb_buf.as_path()
+    } else {
+        let scene = load_preset_or_scene(args)?;
+        glb_buf = out_p.join("scene.glb");
+        io::export_glb(&glb_buf, &scene)?;
+        glb_buf.as_path()
+    };
+    let (w, h) = parse_size(flag_val(args, "--size"), 1080, 1920);
+    let exposure = flag_val(args, "--exposure").and_then(|s| s.parse().ok()).unwrap_or(1.06);
+    let headless = !args.iter().any(|a| a == "--interactive");
+    let three_dir = flag_val(args, "--three-dir").map(std::path::PathBuf::from);
+    let opts = renderlet_core::three::ViewerOptions { width: w, height: h, exposure, headless, three_vendor_dir: three_dir };
+    let idx = renderlet_core::three::export_three_viewer(glb_path, out_p, &opts)?;
+    if json_mode {
+        println!("{}", json!({"ok":true,"index":idx,"glb":glb_path,"width":w,"height":h,"headless":headless}));
+    } else {
+        println!("OK Three.js viewer exported ({}x{}, headless={}) -> {}", w, h, headless, idx.display());
+    }
+    Ok(())
+}
+
 fn cmd_inspect(args: &[String]) -> Result<(), String> {
     let target = args.first().map(|s| s.as_str()).unwrap_or("studio");
     let scene = match target {
@@ -233,6 +316,7 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
         "gallery" => preset::sculpture_gallery(),
         "cube" => preset::default_cube_scene(),
         "empty_stage" => preset::studio_stage(),
+        p if p.to_lowercase().ends_with(".glb") => io::import_glb(Path::new(p))?,
         p => io::load_scene_json(Path::new(p))?,
     };
     println!("{}", serde_json::to_string_pretty(&mcp::scene_summary_json(&scene)).unwrap());

@@ -30,6 +30,103 @@ impl ProceduralTex {
     }
 }
 
+/// Decoded RGBA8 sRGB image texture (e.g., embedded PNG from glTF 2.0 `.glb` assets).
+#[derive(Clone, Debug)]
+pub struct ImageTexture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl ImageTexture {
+    pub fn decode_png(bytes: &[u8]) -> Result<Self, String> {
+        let mut decoder = png::Decoder::new(bytes);
+        decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+        let mut reader = decoder.read_info().map_err(|e| format!("png info: {e}"))?;
+        let mut buf = vec![0u8; reader.output_buffer_size()];
+        let info = reader.next_frame(&mut buf).map_err(|e| format!("png decode: {e}"))?;
+        let src = &buf[..info.buffer_size()];
+        let pixels = (info.width * info.height) as usize;
+        let mut rgba = Vec::with_capacity(pixels * 4);
+        match info.color_type {
+            png::ColorType::Rgba => rgba.extend_from_slice(src),
+            png::ColorType::Rgb => {
+                for c in src.chunks_exact(3) {
+                    rgba.extend_from_slice(&[c[0], c[1], c[2], 255]);
+                }
+            }
+            png::ColorType::GrayscaleAlpha => {
+                for c in src.chunks_exact(2) {
+                    rgba.extend_from_slice(&[c[0], c[0], c[0], c[1]]);
+                }
+            }
+            png::ColorType::Grayscale => {
+                for &g in src {
+                    rgba.extend_from_slice(&[g, g, g, 255]);
+                }
+            }
+            other => return Err(format!("unsupported png color type: {other:?}")),
+        }
+        Ok(Self { width: info.width, height: info.height, rgba })
+    }
+
+    pub fn encode_png(&self) -> Result<Vec<u8>, String> {
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, self.width, self.height);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut w = enc.write_header().map_err(|e| format!("png header: {e}"))?;
+            w.write_image_data(&self.rgba).map_err(|e| format!("png encode: {e}"))?;
+        }
+        Ok(out)
+    }
+
+    #[inline]
+    fn srgb_to_linear(c: u8) -> f32 {
+        let s = c as f32 / 255.0;
+        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    }
+
+    /// Wrap-repeat bilinear sample returning linear RGB + alpha [0..1].
+    pub fn sample_uv(&self, u: f32, v: f32) -> [f32; 4] {
+        if self.width == 0 || self.height == 0 || self.rgba.is_empty() {
+            return [1.0, 1.0, 1.0, 1.0];
+        }
+        let uu = u.rem_euclid(1.0);
+        let vv = v.rem_euclid(1.0);
+        let fx = uu * (self.width as f32 - 1.0).max(0.0);
+        let fy = vv * (self.height as f32 - 1.0).max(0.0);
+        let x0 = fx.floor() as u32;
+        let y0 = fy.floor() as u32;
+        let x1 = (x0 + 1).min(self.width - 1);
+        let y1 = (y0 + 1).min(self.height - 1);
+        let tx = fx - x0 as f32;
+        let ty = fy - y0 as f32;
+        let fetch = |x: u32, y: u32| -> [f32; 4] {
+            let i = ((y * self.width + x) * 4) as usize;
+            if i + 3 >= self.rgba.len() { return [1.0, 1.0, 1.0, 1.0]; }
+            [
+                Self::srgb_to_linear(self.rgba[i]),
+                Self::srgb_to_linear(self.rgba[i + 1]),
+                Self::srgb_to_linear(self.rgba[i + 2]),
+                self.rgba[i + 3] as f32 / 255.0,
+            ]
+        };
+        let c00 = fetch(x0, y0);
+        let c10 = fetch(x1, y0);
+        let c01 = fetch(x0, y1);
+        let c11 = fetch(x1, y1);
+        let mut out = [0.0f32; 4];
+        for k in 0..4 {
+            let top = c00[k] + (c10[k] - c00[k]) * tx;
+            let bot = c01[k] + (c11[k] - c01[k]) * tx;
+            out[k] = top + (bot - top) * ty;
+        }
+        out
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Material {
     pub name: String,
@@ -46,6 +143,12 @@ pub struct Material {
     pub checker_scale: f32,
     #[serde(default)]
     pub procedural: ProceduralTex,
+    #[serde(default)]
+    pub base_color_texture: Option<usize>,
+    #[serde(default)]
+    pub use_vertex_colors: bool,
+    #[serde(default)]
+    pub double_sided: bool,
 }
 
 impl Default for Material {
@@ -64,6 +167,9 @@ impl Default for Material {
             checker_color: [0.18, 0.19, 0.21],
             checker_scale: 1.0,
             procedural: ProceduralTex::None,
+            base_color_texture: None,
+            use_vertex_colors: false,
+            double_sided: false,
         }
     }
 }
@@ -390,6 +496,8 @@ pub struct Scene {
     pub name: String,
     pub objects: Vec<ObjectNode>,
     pub materials: Vec<Material>,
+    #[serde(skip)]
+    pub textures: Vec<ImageTexture>,
     pub lights: Vec<Light>,
     pub world: WorldSettings,
     pub camera: Camera,
@@ -407,6 +515,7 @@ impl Default for Scene {
             name: "Untitled".into(),
             objects: Vec::new(),
             materials: vec![Material::default()],
+            textures: Vec::new(),
             lights: Vec::new(),
             world: WorldSettings::default(),
             camera: Camera::default(),

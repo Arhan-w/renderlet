@@ -11,6 +11,13 @@ pub struct Tri {
     pub n0: Vec3,
     pub n1: Vec3,
     pub n2: Vec3,
+    pub uv0: [f32; 2],
+    pub uv1: [f32; 2],
+    pub uv2: [f32; 2],
+    pub c0: [f32; 3],
+    pub c1: [f32; 3],
+    pub c2: [f32; 3],
+    pub has_vcol: bool,
     pub mat_index: u32,
     pub obj_id: u32,
     pub centroid: Vec3,
@@ -23,6 +30,9 @@ pub struct Hit {
     pub pos: Vec3,
     pub normal: Vec3,
     pub geom_normal: Vec3,
+    pub uv: [f32; 2],
+    pub vcol: [f32; 3],
+    pub has_vcol: bool,
     pub mat_index: usize,
     pub obj_id: u32,
     pub front_face: bool,
@@ -60,6 +70,7 @@ impl Bvh {
                 bbox.grow(v0);
                 bbox.grow(v1);
                 bbox.grow(v2);
+                let has_vcol = mesh.colors.len() == mesh.positions.len();
                 tris.push(Tri {
                     v0,
                     e1,
@@ -67,6 +78,13 @@ impl Bvh {
                     n0: mesh.normals.get(ia as usize).copied().unwrap_or(Vec3::Z),
                     n1: mesh.normals.get(ib as usize).copied().unwrap_or(Vec3::Z),
                     n2: mesh.normals.get(ic as usize).copied().unwrap_or(Vec3::Z),
+                    uv0: mesh.uvs.get(ia as usize).copied().unwrap_or([0.0, 0.0]),
+                    uv1: mesh.uvs.get(ib as usize).copied().unwrap_or([0.0, 0.0]),
+                    uv2: mesh.uvs.get(ic as usize).copied().unwrap_or([0.0, 0.0]),
+                    c0: if has_vcol { mesh.colors[ia as usize] } else { [1.0, 1.0, 1.0] },
+                    c1: if has_vcol { mesh.colors[ib as usize] } else { [1.0, 1.0, 1.0] },
+                    c2: if has_vcol { mesh.colors[ic as usize] } else { [1.0, 1.0, 1.0] },
+                    has_vcol,
                     mat_index: obj.material_index as u32,
                     obj_id: obj.id,
                     centroid: (v0 + v1 + v2) * (1.0 / 3.0),
@@ -193,6 +211,16 @@ impl Bvh {
                 pos: ray.at(t),
                 normal: n,
                 geom_normal: if front_face { geom_n } else { -geom_n },
+                uv: [
+                    tri.uv0[0] * w + tri.uv1[0] * u + tri.uv2[0] * v,
+                    tri.uv0[1] * w + tri.uv1[1] * u + tri.uv2[1] * v,
+                ],
+                vcol: [
+                    tri.c0[0] * w + tri.c1[0] * u + tri.c2[0] * v,
+                    tri.c0[1] * w + tri.c1[1] * u + tri.c2[1] * v,
+                    tri.c0[2] * w + tri.c1[2] * u + tri.c2[2] * v,
+                ],
+                has_vcol: tri.has_vcol,
                 mat_index: tri.mat_index as usize,
                 obj_id: tri.obj_id,
                 front_face,

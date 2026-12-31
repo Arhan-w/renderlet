@@ -400,8 +400,17 @@ fn ggx_d(ndh: f32, alpha: f32) -> f32 {
     a2 / (PI * d * d + 1e-6)
 }
 
-fn eval_albedo(mat: &Material, pos: Vec3) -> Vec3 {
-    let base = Vec3::from_array(mat.base_color);
+fn eval_albedo(mat: &Material, pos: Vec3, uv: [f32; 2], vcol: [f32; 3], has_vcol: bool, textures: &[crate::scene::ImageTexture]) -> Vec3 {
+    let mut base = Vec3::from_array(mat.base_color);
+    if let Some(ti) = mat.base_color_texture {
+        if let Some(tex) = textures.get(ti) {
+            let s = tex.sample_uv(uv[0], uv[1]);
+            base = base.mul_elem(Vec3::new(s[0], s[1], s[2]));
+        }
+    }
+    if mat.use_vertex_colors && has_vcol {
+        base = base.mul_elem(Vec3::from_array(vcol));
+    }
     let alt = Vec3::from_array(mat.checker_color);
     let tex = if mat.procedural != ProceduralTex::None {
         mat.procedural
@@ -513,7 +522,7 @@ fn trace_ray(
         }
 
         let mat = scene.materials.get(hit.mat_index).cloned().unwrap_or_default();
-        let albedo = eval_albedo(&mat, hit.pos);
+        let albedo = eval_albedo(&mat, hit.pos, hit.uv, hit.vcol, hit.has_vcol, &scene.textures);
         let rough = mat.roughness.clamp(0.03, 1.0);
         let alpha = rough * rough;
         let metal = mat.metallic.clamp(0.0, 1.0);
@@ -774,7 +783,7 @@ pub fn render_material_preview(mat: &Material, size: u32) -> Vec<u8> {
             let z_norm = (0.88 - r2).sqrt();
             let n = Vec3::new(nx, -z_norm, nz).normalize();
             let pos = n * 1.4;
-            let albedo = eval_albedo(mat, pos);
+            let albedo = eval_albedo(mat, pos, [0.5, 0.5], [1.0, 1.0, 1.0], false, &[]);
             let rough = mat.roughness.clamp(0.04, 1.0);
             let alpha = rough * rough;
             let metal = mat.metallic.clamp(0.0, 1.0);
